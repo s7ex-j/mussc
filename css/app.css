@@ -2639,3 +2639,12 @@ button.lin {
   background: none;
   color: var(--sua);
 }
+
+.autor {
+  margin: 28px 0 0;
+  font-size: 0.9rem;
+  color: var(--sua);
+}
+.autor a {
+  color: inherit;
+}

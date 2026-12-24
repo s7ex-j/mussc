@@ -1263,7 +1263,7 @@
         v = fresco(),
         e = ps[0];
       if (!g)
-        return `${trab()}<div class="intro"><div><h1>Que nadie se pierda en la canción</h1><p>Sube una canción, saca sus acordes y su letra, y ensáyala con tu grupo: todos en la misma línea, cada quien en su instrumento.</p>${S.listo ? `<div class="fila">${INSTALA}<button class="f" data-a="nuevoG">${ic('users')}Crear mi grupo</button><button data-a="codigo">${ic('log-in')}Tengo un enlace</button><button data-a="anadir">${ic('plus')}Añadir canción</button></div><p><a href="#c-ejemplo">Abrir la canción de muestra</a></p>` : '<p class="sua">Cargando tu grupo…</p>'}</div><div class="papel demo" aria-hidden="true"><h2>${esc(EJ.titulo)}</h2>${hoja({ ...EJ, ls: EJ.ls.slice(1, 7) })}</div></div>`;
+        return `${trab()}<div class="intro"><div><h1>Que nadie se pierda en la canción</h1><p>Sube una canción, saca sus acordes y su letra, y ensáyala con tu grupo: todos en la misma línea, cada quien en su instrumento.</p>${S.listo ? `<div class="fila">${INSTALA}<button class="f" data-a="nuevoG">${ic('users')}Crear mi grupo</button><button data-a="codigo">${ic('log-in')}Tengo un enlace</button><button data-a="anadir">${ic('plus')}Añadir canción</button></div><p><a href="#c-ejemplo">Abrir la canción de muestra</a></p>` : '<p class="sua">Cargando tu grupo…</p>'}</div><div class="papel demo" aria-hidden="true"><h2>${esc(EJ.titulo)}</h2>${hoja({ ...EJ, ls: EJ.ls.slice(1, 7) })}</div></div>${AUTOR}`;
       const dia = (x, s = '') =>
           `<div class="dia ${s}">${esc(fechaD(x, { month: 'short' }).replace('.', ''))}<b>${esc(fechaD(x, { day: 'numeric' }))}</b>${esc(fechaD(x, { weekday: 'short' }).replace('.', ''))}</div>`,
         set = x => (x.canciones || []).map(cancion).filter(Boolean);
@@ -1286,7 +1286,7 @@
           }</section>`
         : ''
     }
-    <section class="pan"><h2>Quién toca qué</h2>${(g.gente || []).length ? `<div class="gente">${g.gente.map(x => `<div><b>${esc(x.n)}</b><small>${esc(M.INSTR[x.i]?.n || '')}</small></div>`).join('')}</div>` : `<p class="sua">${w ? 'Agrégalos en «Personalizar».' : 'Aún no hay integrantes anotados.'}</p>`}</section></aside></div>`;
+    <section class="pan"><h2>Quién toca qué</h2>${(g.gente || []).length ? `<div class="gente">${g.gente.map(x => `<div><b>${esc(x.n)}</b><small>${esc(M.INSTR[x.i]?.n || '')}</small></div>`).join('')}</div>` : `<p class="sua">${w ? 'Agrégalos en «Personalizar».' : 'Aún no hay integrantes anotados.'}</p>`}</section></aside></div>${AUTOR}`;
     },
     canciones() {
       return `<div class="fila"><h1 class="cr">Canciones</h1><label class="busca">${ic('search')}<input id="q" type="search" placeholder="Buscar" aria-label="Buscar canción" value="${esc(buscar)}"></label></div>${
@@ -1556,6 +1556,8 @@
     !window.Equipo && /Android/i.test(navigator.userAgent)
       ? `<a class="bt" href="./#instalar">${ic('download')}Instalar la app</a>`
       : '';
+  const AUTOR =
+    '<p class="autor">© 2026 <a href="https://github.com/s7ex-j" target="_blank" rel="noopener">Jharol Vilca Ramos</a>. Todos los derechos reservados. <a href="https://github.com/s7ex-j/mussc/blob/main/TERCEROS.md" target="_blank" rel="noopener">Créditos</a></p>';
   function ruteo() {
     const h = location.hash.slice(1) || 'inicio';
     corr = false;

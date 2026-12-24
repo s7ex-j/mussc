@@ -1,6 +1,6 @@
 # Software y modelos de terceros
 
-Mussc se publica con licencia Apache 2.0. Estas partes son de sus autores y conservan su propia licencia.
+Mussc es de Jharol Vilca Ramos, con todos los derechos reservados. Estas partes son de sus autores y conservan su propia licencia.
 
 | Parte | Dónde está | Autor | Licencia |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Mussc se publica con licencia Apache 2.0. Estas partes son de sus autores y cons
 | HTDemucs de seis pistas | `modelos/seis.onnx` | Meta Platforms | MIT |
 | Spleeter | `modelos/voz.onnx`, `modelos/acompanamiento.onnx` | Deezer | MIT |
 | Beat This! | `modelos/pulsos.onnx` | CPJKU, Linz | MIT |
-| Basic Pitch | `modelos/notas.onnx` | Copyright 2022 Spotify AB | Apache 2.0 |
+| Basic Pitch | `modelos/notas.onnx` | Copyright 2022 Spotify AB | [Apache 2.0](licencias/Apache-2.0.txt) |
 
 La app descarga aparte, cuando se usan: ONNX Runtime (Microsoft, MIT), Transformers.js (Hugging Face, Apache 2.0) y Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0), convertido por sherpa-onnx.
 

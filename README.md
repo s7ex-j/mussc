@@ -70,6 +70,8 @@ Modelos: [HTDemucs de seis pistas](https://github.com/facebookresearch/demucs) d
 
 Bibliotecas: ONNX Runtime (MIT), Trystero (MIT), OpenSheetMusicDisplay (BSD-3), Transformers.js (Apache-2.0), Lucide (ISC). Tipografías Gabarito y Figtree (OFL).
 
-## Autor y licencia
+## Autor y derechos
 
-Hecho por [Jharol Vilca Ramos](https://github.com/s7ex-j). Código con licencia [Apache 2.0](LICENSE): puedes usarlo, cambiarlo y distribuirlo si conservas el aviso de autoría ([NOTICE](NOTICE)). Las bibliotecas y los modelos de terceros mantienen la suya: [TERCEROS.md](TERCEROS.md).
+Hecho por [Jharol Vilca Ramos](https://github.com/s7ex-j). Copyright © 2026 Jharol Vilca Ramos. **Todos los derechos reservados.**
+
+El código está a la vista, pero no es de código abierto: no se puede copiar, modificar, distribuir ni vender sin permiso escrito. La app publicada sí se puede usar gratis para ensayar. Las condiciones están en [LICENSE](LICENSE), y las bibliotecas y modelos de terceros, con sus licencias, en [TERCEROS.md](TERCEROS.md).
