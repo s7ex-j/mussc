@@ -106,10 +106,21 @@ adb('install', '-r', '-g', process.argv[2]);
 adb('shell', `am start -W -n ${PKG}/.Principal -a android.intent.action.VIEW -d '${enlace}'`);
 const [tel] = await _android.devices();
 tel.setDefaultTimeout(90000);
-let T = await (await tel.webView({ pkg: PKG })).page();
+let T;
+const vuelve = async () => (T = await (await tel.webView({ pkg: PKG })).page());
+await vuelve();
 console.log('     ', await T.evaluate(() => navigator.userAgent));
 await intenta('el APK abre el enlace y recibe el grupo desde A', async () => {
-  await T.waitForSelector('.gcab h1');
+  // recién encendido, el emulador puede tardar en tener red: la app debe reintentar sola
+  for (let i = 0; i < 12; i++) {
+    const x = await T.evaluate(() => document.body.innerText.slice(0, 90).replace(/\s+/g, ' ')).catch(
+      e => String(e.message).split('\n')[0],
+    );
+    console.log('      veo:', x);
+    if (/Grupo de prueba/.test(x)) break;
+    await new Promise(r => setTimeout(r, 4000));
+    if (/closed/.test(x)) await vuelve();
+  }
   await T.waitForFunction(
     () =>
       /Grupo de prueba/.test(document.querySelector('.gcab h1')?.textContent) &&
@@ -182,7 +193,6 @@ await intenta('A sube medio tono y llega al teléfono', async () => {
 });
 
 // ---- compartir desde otras apps
-const vuelve = async () => (T = await (await tel.webView({ pkg: PKG })).page());
 adb(
   'shell',
   `am start -W -n ${PKG}/.Principal -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://youtu.be/M7lc1UVf-VE'`,
@@ -201,6 +211,15 @@ await intenta('compartir un audio con el APK', async () => {
   const q = String(adb('shell', 'content query --uri content://media/external/audio/media --projection _id:_display_name'));
   const id = /_id=(\d+), _display_name=cancion-prueba/.exec(q)?.[1];
   if (!id) throw new Error('el emulador no registró el audio: ' + q.slice(0, 120));
+  // la consola no puede prestar permisos como sí hace otra app: se le asigna el archivo a la app
+  console.log(
+    String(
+      adb(
+        'shell',
+        `content update --uri content://media/external/audio/media/${id} --bind owner_package_name:s:${PKG} 2>&1; content query --uri content://media/external/audio/media/${id} --projection owner_package_name`,
+      ),
+    ),
+  );
   adb(
     'shell',
     `am start -W -n ${PKG}/.Principal -a android.intent.action.SEND -t audio/wav --eu android.intent.extra.STREAM content://media/external/audio/media/${id} --grant-read-uri-permission`,
