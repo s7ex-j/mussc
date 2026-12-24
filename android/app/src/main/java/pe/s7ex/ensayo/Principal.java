@@ -37,7 +37,7 @@ public class Principal extends Activity {
         super.onCreate(estado);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // en un ensayo la pantalla no debe apagarse
         web = new WebView(this);
-        web.setBackgroundColor(0xff1c0a12);
+        web.setBackgroundColor(0xff1d1f23);
         setContentView(web);
         if (Build.VERSION.SDK_INT >= 30) {
             web.setOnApplyWindowInsetsListener((v, i) -> {
@@ -51,6 +51,11 @@ public class Principal extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
+        // El atril pide pantalla completa en horizontal
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void horizontal(boolean si) { runOnUiThread(() -> Principal.this.horizontal(si)); }
+        }, "Equipo");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -94,6 +99,12 @@ public class Principal extends Activity {
         if (estado != null) web.restoreState(estado); else if (!recibe(getIntent())) web.loadUrl(BASE);
     }
 
+    @SuppressWarnings("deprecation")
+    private void horizontal(boolean si) {
+        setRequestedOrientation(si ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
+    }
+
     private String nombre(Uri u) {
         try (Cursor c = getContentResolver().query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
@@ -103,6 +114,11 @@ public class Principal extends Activity {
 
     @SuppressWarnings("deprecation")
     private boolean recibe(Intent i) {
+        // enlace de invitación a un grupo
+        if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && HOST.equals(i.getData().getHost()) && String.valueOf(i.getData().getPath()).startsWith("/sala-de-ensayo")) {
+            web.loadUrl(BASE + "?r=" + System.currentTimeMillis() + (i.getData().getEncodedFragment() == null ? "" : "#" + i.getData().getEncodedFragment()));
+            return true;
+        }
         if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return false;
         Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
         String t = i.getStringExtra(Intent.EXTRA_TEXT);

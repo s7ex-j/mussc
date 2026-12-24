@@ -27,6 +27,7 @@ const M = (() => {
     mmaj7: [0, 3, 7, 11],
   };
   const mod = n => ((n % 12) + 12) % 12;
+  const mod2 = (n, k) => ((n % k) + k) % k;
   const nota = s => {
     let n = NAT[s[0]];
     for (const a of s.slice(1)) n += a === '#' ? 1 : -1;
@@ -70,7 +71,16 @@ const M = (() => {
   const grado = (a, k) => (k ? GRADO[mod(a.r - k.r)] : 0);
 
   // Tono más probable. lista: [{a, w}] con w = duración o número de apariciones
-  const MAY = { 0: ['', 1.35], 2: ['m', 1], 4: ['m', 0.9], 5: ['', 1.1], 7: ['', 1.15], 9: ['m', 1.05], 11: ['dim', 0.5], 10: ['', 0.45] };
+  const MAY = {
+    0: ['', 1.35],
+    2: ['m', 1],
+    4: ['m', 0.9],
+    5: ['', 1.1],
+    7: ['', 1.15],
+    9: ['m', 1.05],
+    11: ['dim', 0.5],
+    10: ['', 0.45],
+  };
   const MEN = { 0: ['m', 1.35], 3: ['', 1], 5: ['m', 1.05], 7: ['m', 0.95], 8: ['', 1.05], 10: ['', 1.05], 2: ['dim', 0.5] };
   function tono(lista) {
     if (!lista.length) return null;
@@ -373,7 +383,8 @@ const M = (() => {
         out.push(...deTexto(f));
         continue;
       }
-      const sec = /^\s*[\[(]?\s*((?:pre[- ]?)?(?:intro|coro|estrofa|verso|puente|final|outro|solo)\s*\d*)\s*[\])]?\s*:?\s*$/i.exec(f);
+      const sec =
+        /^\s*[\[(]?\s*((?:pre[- ]?)?(?:intro|coro|estrofa|verso|puente|final|outro|solo)\s*\d*)\s*[\])]?\s*:?\s*$/i.exec(f);
       if (sec) {
         vaciar();
         out.push({ s: sec[1] });
@@ -409,7 +420,11 @@ const M = (() => {
       e = /\ben\s+([A-G][#b]?m?)\b/.exec(f);
     if (!o && !e) return null;
     const t = f.split(/[(]|\s[-–—]\s/)[0].trim();
-    return { titulo: t === t.toUpperCase() && t.length > 3 ? t[0] + t.slice(1).toLowerCase() : t, original: o && o[1], tono: (e || o)[1] };
+    return {
+      titulo: t === t.toUpperCase() && t.length > 3 ? t[0] + t.slice(1).toLowerCase() : t,
+      original: o && o[1],
+      tono: (e || o)[1],
+    };
   }
   const acordes = ls => ls.flatMap(l => (l.c || []).map(x => ({ a: leer(x.c), w: 1 }))).filter(x => x.a);
 
@@ -583,6 +598,7 @@ const M = (() => {
     SOS,
     TIPOS,
     mod,
+    mod2,
     leer,
     escribir,
     mover,

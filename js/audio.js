@@ -81,7 +81,7 @@ const A = (() => {
     return ult.x.slice();
   };
   const analizar = async (blob, avisa) => pide({ op: 'analizar', x: await pista(blob) }, [], avisa);
-  const alinear = async (blob, ls, avisa) => pide({ op: 'alinear', x: await pista(blob), ls }, [], avisa);
+  const alinear = async (blob, ls, avisa, pal) => pide({ op: 'alinear', x: await pista(blob), ls, pal }, [], avisa);
   // Letra: Whisper corre en este equipo. La primera vez descarga el modelo y luego queda guardado.
   async function letra(blob, modelo, avisa) {
     const b = await decodifica(blob),

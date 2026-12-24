@@ -1,0 +1,223 @@
+// Ensayo real de punta a punta: dos navegadores y un Android con el APK, contra la web publicada.
+import { chromium, _android } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+
+const WEB = 'https://s7ex-j.github.io/sala-de-ensayo/',
+  PKG = 'pe.s7ex.ensayo',
+  t0 = Date.now(),
+  fallas = [];
+mkdirSync('capturas', { recursive: true });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'buffer', maxBuffer: 5e7 });
+const foto = n => writeFileSync(`capturas/${n}.png`, adb('exec-out', 'screencap', '-p'));
+const di = (ok, que) => {
+  console.log(`${ok ? 'BIEN ' : 'FALLA'} ${((Date.now() - t0) / 1000).toFixed(1)} s  ${que}`);
+  if (!ok) fallas.push(que);
+};
+const intenta = async (que, f) => {
+  try {
+    const x = await f();
+    di(x !== false, que + (typeof x === 'string' ? ': ' + x : ''));
+  } catch (e) {
+    di(false, `${que}: ${String(e.message || e).split('\n')[0]}`);
+  }
+};
+
+// Canción inventada: Em C G D, 100 pulsos por minuto, bajo y percusión en cada pulso
+function wav() {
+  const sr = 22050,
+    pul = 0.6,
+    n = Math.round(sr * pul * 64),
+    x = new Float32Array(n);
+  const ac = [
+    [52, 55, 59],
+    [48, 52, 55],
+    [55, 59, 62],
+    [50, 54, 57],
+  ];
+  for (let b = 0; b < 64; b++) {
+    const i0 = Math.round(b * pul * sr),
+      a = ac[(b >> 2) % 4];
+    for (let i = 0; i < pul * sr && i0 + i < n; i++) {
+      const t = i / sr;
+      for (const m of [a[0] - 12, ...a, a[0] + 12])
+        for (let h = 1; h < 4; h++)
+          x[i0 + i] += (0.07 / h) * Math.sin(2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * h * t) * Math.exp(-1.6 * t);
+      x[i0 + i] += (b % 4 ? 0.12 : 0.3) * (Math.random() * 2 - 1) * Math.exp(-60 * t);
+    }
+  }
+  const o = Buffer.alloc(44 + n * 2);
+  o.write('RIFF', 0);
+  o.writeUInt32LE(36 + n * 2, 4);
+  o.write('WAVEfmt ', 8);
+  o.writeUInt32LE(16, 16);
+  o.writeUInt16LE(1, 20);
+  o.writeUInt16LE(1, 22);
+  o.writeUInt32LE(sr, 24);
+  o.writeUInt32LE(sr * 2, 28);
+  o.writeUInt16LE(2, 32);
+  o.writeUInt16LE(16, 34);
+  o.write('data', 36);
+  o.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) o.writeInt16LE(Math.max(-1, Math.min(1, x[i])) * 32000, 44 + i * 2);
+  return o;
+}
+writeFileSync('cancion-prueba.wav', wav());
+
+const args = ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'];
+const abre = async () => {
+  const b = await chromium.launch({ args }),
+    p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  p.on('pageerror', e => di(false, 'error de página: ' + e.message));
+  return p;
+};
+const A = await abre();
+await A.goto(WEB);
+await A.click('.intro [data-a=nuevoG]');
+await A.fill('#gN', 'Grupo de prueba');
+await A.click('#fGr button.f');
+const enlace = await A.inputValue('#en1');
+await A.click('dialog [data-a=cierra]');
+await A.click('#lado [data-a=anadir]');
+const [fc] = await Promise.all([A.waitForEvent('filechooser'), A.click('dialog [data-a=audio]')]);
+await fc.setFiles('cancion-prueba.wav');
+await A.waitForSelector('#esc', { timeout: 90000 });
+di(true, 'A analiza el audio: ' + (await A.innerText('.tit dl')).replace(/\s+/g, ' '));
+await A.click('[data-a=menuC]');
+await A.click('.menu [data-a=compartir]');
+await A.waitForTimeout(800);
+await A.goto(WEB + '#inicio');
+
+// ---- teléfono con el APK
+adb('install', '-r', '-g', process.argv[2]);
+adb('shell', `am start -W -n ${PKG}/.Principal -a android.intent.action.VIEW -d '${enlace}'`);
+const [tel] = await _android.devices();
+tel.setDefaultTimeout(90000);
+let T = await (await tel.webView({ pkg: PKG })).page();
+console.log('     ', await T.evaluate(() => navigator.userAgent));
+await intenta('el APK abre el enlace y recibe el grupo desde A', async () => {
+  await T.waitForSelector('.gcab h1');
+  await T.waitForFunction(
+    () =>
+      /Grupo de prueba/.test(document.querySelector('.gcab h1')?.textContent) &&
+      /prueba/i.test(document.querySelector('.tab td a')?.textContent || ''),
+    null,
+    { timeout: 90000 },
+  );
+  return await T.innerText('.conx');
+});
+await T.waitForTimeout(1500);
+foto('1-telefono-grupo');
+
+// ---- otro navegador, en un proceso aparte
+const B = await abre();
+await B.goto(enlace);
+await intenta('un segundo navegador recibe el grupo', () =>
+  B.waitForFunction(() => /prueba/i.test(document.querySelector('.tab td a')?.textContent || ''), null, { timeout: 90000 }).then(
+    () => true,
+  ),
+);
+
+// ---- en vivo
+await A.click('.tab td a');
+await A.waitForSelector('#esc');
+await A.click('[data-a=guiar]');
+await A.waitForSelector('#atril .aba');
+await intenta('el teléfono ve el ensayo en vivo y se une', async () => {
+  await T.waitForSelector('#vivo button', { timeout: 30000 });
+  await T.click('#vivo button');
+  await T.waitForSelector('#atril .aba');
+});
+await intenta('B se une', async () => {
+  await B.waitForSelector('#vivo button', { timeout: 30000 });
+  await B.click('#vivo button');
+  await B.waitForSelector('#atril .aba');
+});
+await A.click('.aba [data-a=tocar]');
+await A.waitForTimeout(9000);
+const donde = p =>
+  p.evaluate(() =>
+    [document.querySelector('#nComA')?.textContent, document.querySelector('#ahora .tj.ch b')?.textContent].join(' '),
+  );
+await intenta('los tres van por el mismo compás y acorde', async () => {
+  let ig = 0,
+    x;
+  for (let i = 0; i < 12; i++) {
+    x = await Promise.all([donde(A), donde(T), donde(B)]);
+    if (x[0] === x[1] && x[1] === x[2]) ig++;
+    await A.waitForTimeout(330);
+  }
+  console.log('      último:', x.join(' | '), `iguales ${ig} de 12`);
+  return ig >= 7 && !/^–/.test(x[1]);
+});
+adb('shell', 'settings put system accelerometer_rotation 0');
+adb('shell', 'settings put system user_rotation 1');
+await T.waitForTimeout(3500);
+foto('2-telefono-horizontal-en-vivo');
+await A.screenshot({ path: 'capturas/3-guia.png' });
+await intenta('A sube medio tono y llega al teléfono', async () => {
+  const a = await T.innerText('.dat');
+  const t = Date.now();
+  await A.mouse.move(300, 300);
+  await A.mouse.click(300, 300);
+  await A.click('.aba [data-a=semi] >> nth=1');
+  await T.waitForFunction(x => document.querySelector('.dat')?.innerText.split(',')[0] !== x, a.split(',')[0], {
+    timeout: 15000,
+    polling: 20,
+  });
+  return `${Date.now() - t} ms`;
+});
+
+// ---- compartir desde otras apps
+const vuelve = async () => (T = await (await tel.webView({ pkg: PKG })).page());
+adb(
+  'shell',
+  `am start -W -n ${PKG}/.Principal -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://youtu.be/M7lc1UVf-VE'`,
+);
+await intenta('compartir un enlace de YouTube con el APK', async () => {
+  await T.waitForTimeout(6000);
+  await vuelve();
+  await T.waitForFunction(() => /M7lc1UVf-VE/.test(document.body.innerHTML + JSON.stringify(Object.values(D.S.mias))), null, {
+    timeout: 30000,
+  });
+});
+foto('4-telefono-youtube');
+await intenta('compartir un audio con el APK', async () => {
+  adb('push', 'cancion-prueba.wav', '/sdcard/Music/cancion-prueba.wav');
+  adb('shell', 'content call --uri content://media --method scan_file --arg /sdcard/Music/cancion-prueba.wav');
+  const q = String(adb('shell', 'content query --uri content://media/external/audio/media --projection _id:_display_name'));
+  const id = /_id=(\d+), _display_name=cancion-prueba/.exec(q)?.[1];
+  if (!id) throw new Error('el emulador no registró el audio: ' + q.slice(0, 120));
+  adb(
+    'shell',
+    `am start -W -n ${PKG}/.Principal -a android.intent.action.SEND -t audio/wav --eu android.intent.extra.STREAM content://media/external/audio/media/${id} --grant-read-uri-permission`,
+  );
+  await T.waitForTimeout(5000);
+  await vuelve();
+  await T.waitForSelector('#esc', { timeout: 120000 });
+  return (await T.innerText('.tit dl')).replace(/\s+/g, ' ');
+});
+foto('5-telefono-audio');
+await intenta('suena en horizontal desde el teléfono', async () => {
+  await T.click('.enc [data-a=atril]');
+  await T.click('.aba [data-a=tocar]');
+  await T.waitForTimeout(6000);
+  return await donde(T);
+});
+foto('6-telefono-atril');
+
+// ---- sin conexión
+await intenta('abre sin internet lo ya guardado', async () => {
+  adb('shell', 'svc wifi disable');
+  adb('shell', 'svc data disable');
+  adb('shell', `am force-stop ${PKG}`);
+  adb('shell', `am start -W -n ${PKG}/.Principal`);
+  await new Promise(r => setTimeout(r, 6000));
+  await vuelve();
+  await T.waitForSelector('.gcab h1', { timeout: 30000 });
+  return await T.innerText('.gcab h1');
+});
+foto('7-telefono-sin-internet');
+
+console.log(fallas.length ? `\n${fallas.length} fallas` : '\nTodo bien');
+process.exit(fallas.length ? 1 : 0);

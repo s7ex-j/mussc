@@ -296,7 +296,8 @@ function viterbi(cr, tono, fase, compas) {
     let m = 0;
     for (let k = 1; k <= K; k++) if (D[k] > D[m]) m = k;
     const pen =
-      PEN * (fase == null ? 0.42 : MU.mod(((i - fase) % compas) + compas) % compas === 0 ? 0.22 : (i - fase) % 2 === 0 ? 0.42 : 0.7);
+      PEN *
+      (fase == null ? 0.42 : MU.mod(((i - fase) % compas) + compas) % compas === 0 ? 0.22 : (i - fase) % 2 === 0 ? 0.42 : 0.7);
     const N = new Float32Array(K + 1),
       B = new Int16Array(K + 1);
     for (let k = 0; k <= K; k++) {
@@ -342,13 +343,54 @@ function viterbi(cr, tono, fase, compas) {
 
 // Encaja una hoja ya escrita sobre el audio: devuelve cuándo suena cada línea y cada acorde, con repeticiones.
 // Es un recorrido de izquierda a derecha por los acordes de la hoja; saltar o repetir líneas cuesta.
-function alinear(x, ls, avisa = () => {}) {
+// Palabras oídas en la voz -> cuánto apoya cada pulso a cada línea de la hoja. Distingue estrofas con los mismos acordes.
+const normal = s =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z\s]/g, '')
+    .split(/\s+/)
+    .filter(w => w.length > 1);
+function cerca(a, b) {
+  if (a === b) return 1;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 2) return 0;
+  let f = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const g = [i];
+    for (let j = 1; j <= b.length; j++) g[j] = Math.min(f[j] + 1, g[j - 1] + 1, f[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    f = g;
+  }
+  return f[b.length] <= Math.floor(Math.max(a.length, b.length) / 4) ? 0.7 : 0;
+}
+function apoyo(ts, ls, pal, ancho = 2.5) {
+  const voc = ls.map(l => (l.x && !MU.soloAcordes(l) ? [...new Set(normal(l.x))] : null)),
+    textos = [...new Map(voc.filter(Boolean).map(v => [v.join(' '), v])).values()],
+    oido = pal.flatMap(p => normal(p.text).map(w => ({ w, t: p.timestamp[0] }))),
+    memo = {};
+  for (const { w } of oido) {
+    if (memo[w]) continue;
+    const q = voc.map(v => (v ? Math.max(0, ...v.map(z => cerca(w, z))) : 0)),
+      n = textos.filter(v => v.some(z => cerca(w, z))).length;
+    memo[w] = q.map(v => (n ? v / n : 0)); // una palabra que está en todas las líneas casi no decide
+  }
+  return ts.map(t => {
+    const v = oido.filter(o => Math.abs(o.t - t - 0.3) < ancho),
+      hay = v.length > 1;
+    return voc.map((q, i) => {
+      if (!q) return hay ? -0.12 : 0.06;
+      if (!v.length) return -0.1;
+      return 0.9 * Math.min(1, v.reduce((s, o) => s + memo[o.w][i] * (1 - Math.abs(o.t - t - 0.3) / (ancho * 1.4)), 0) / 1.6);
+    });
+  });
+}
+function alinear(x, ls, avisa = () => {}, pal = null, ancho) {
   avisa(0.05);
   const p = pulsos(x);
   avisa(0.2);
   const { out: cr } = croma(x, p.t, avisa),
     n = cr.length,
     em = emisiones(cr);
+  const voz = pal && pal.length > 8 ? apoyo(p.t, ls, pal, ancho) : null;
   const orden = MU.recorrido(ls),
     cad = [],
     ini = [];
@@ -369,7 +411,7 @@ function alinear(x, ls, avisa = () => {}) {
       SAL = 3.2,
       B = [];
     let D = new Float32Array(N).fill(-1e9);
-    for (let k = 0; k < N; k++) if (primero[k]) D[k] = em[0][e[k]] - (k ? SAL : 0);
+    for (let k = 0; k < N; k++) if (primero[k]) D[k] = em[0][e[k]] - (k ? SAL : 0) + (voz ? voz[0][cad[k].i] : 0);
     for (let b = 1; b < n; b++) {
       const S = new Float32Array(N),
         P = new Int16Array(N); // salto barato hacia adelante, más caro hacia atrás según cuánto se retrocede
@@ -419,7 +461,7 @@ function alinear(x, ls, avisa = () => {}) {
             q = rq[k];
           }
         }
-        S[k] = m + em[b][e[k]];
+        S[k] = m + em[b][e[k]] + (voz ? voz[b][cad[k].i] : 0);
         P[k] = q;
       }
       D = S;
@@ -600,7 +642,7 @@ if (typeof importScripts === 'function')
       avisa = p => postMessage({ id, p });
     try {
       if (op === 'analizar') postMessage({ id, ok: analizar(x, avisa) });
-      else if (op === 'alinear') postMessage({ id, ok: alinear(x, e.data.ls, avisa) });
+      else if (op === 'alinear') postMessage({ id, ok: alinear(x, e.data.ls, avisa, e.data.pal) });
       else {
         const b = wav(cambiarTono(chs, sr, semis, avisa), sr);
         postMessage({ id, ok: b }, [b]);

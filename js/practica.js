@@ -27,8 +27,8 @@ const Practica = (() => {
     izqM = new Set(),
     cue = null,
     pul = new Map();
-  const INK = '#2a0d18',
-    C = ['#cdbcc0', '#ffc94d', '#c7e06b', '#c3a6ff', '#4fd1c5', '#ff7a90', '#ff9f5a', '#7db8ff'],
+  const INK = '#16181d',
+    C = ['#8f96a3', '#ffe14d', '#6f9bff', '#6f9bff', '#6f9bff', '#6f9bff', '#6f9bff', '#6f9bff'],
     negra = m => [1, 3, 6, 8, 10].includes(m % 12);
   const une = u => (U = u);
   function prepara() {
@@ -155,7 +155,10 @@ const Practica = (() => {
         anda = false;
         bot();
         const tot = ok + mal;
-        U.aviso(espera || (!mic && !midi) ? `Terminaste la canción: ${ok} de ${pasos.length} pasos.` : `Acertaste ${ok} de ${tot}.`, 7000);
+        U.aviso(
+          espera || (!mic && !midi) ? `Terminaste la canción: ${ok} de ${pasos.length} pasos.` : `Acertaste ${ok} de ${tot}.`,
+          7000,
+        );
         t = pasos[0].t - 2;
         k = ok = mal = 0;
         pasos.forEach(p => {
@@ -165,7 +168,8 @@ const Practica = (() => {
     }
     dibuja();
   }
-  const toca = (p, v = 0.14) => p.ns.forEach(n => A.suena(n.m, 0, Math.min(2.5, n.d / vel + 0.1), (v / Math.sqrt(p.ns.length)) * 1.5));
+  const toca = (p, v = 0.14) =>
+    p.ns.forEach(n => A.suena(n.m, 0, Math.min(2.5, n.d / vel + 0.1), (v / Math.sqrt(p.ns.length)) * 1.5));
   const marca = () => {
       const m = el.querySelector('#pMar');
       if (m) m.textContent = ok;
@@ -310,7 +314,7 @@ const Practica = (() => {
     const B = base(),
       V = Math.max(90, B / 3.6);
     g.clearRect(0, 0, W, H);
-    g.fillStyle = '#1c0a12';
+    g.fillStyle = '#1d1f23';
     g.fillRect(0, 0, W, H);
     const p = pasos[k],
       ya = performance.now();
@@ -322,7 +326,7 @@ const Practica = (() => {
       const n = cue.cu.length,
         an = Math.min(110, (W - 110) / (n - 1)),
         x0 = Math.min(W / 2 - (an * (n - 1)) / 2, W - 82 - an * (n - 1));
-      g.strokeStyle = '#6b3a4c';
+      g.strokeStyle = '#565c68';
       g.lineWidth = 2;
       for (let i = 0; i < n; i++) {
         g.beginPath();
@@ -330,7 +334,7 @@ const Practica = (() => {
         g.lineTo(x0 + i * an, B);
         g.stroke();
       }
-      g.fillStyle = '#fff1ea';
+      g.fillStyle = '#f4f5f6';
       g.fillRect(x0 - 34, B - 2, an * (n - 1) + 68, 3);
       for (const q of pasos) {
         const y = B - (q.t - t) * V;
@@ -355,22 +359,22 @@ const Practica = (() => {
         }
         const w = q.ns[0].n;
         if (w) {
-          g.fillStyle = '#fff1ea';
+          g.fillStyle = '#f4f5f6';
           g.font = '600 18px Figtree,sans-serif';
           g.textAlign = 'left';
           const xt = z + 34;
           g.fillText(w, Math.min(W - 48, xt), yy);
         }
       }
-      g.fillStyle = '#d9b3ba';
+      g.fillStyle = '#b4b9c2';
       g.font = '600 16px Figtree,sans-serif';
       g.textAlign = 'center';
       cue.cu.forEach((m, i) => g.fillText(M.nom(m, false, U.P.lat), x0 + i * an, H - 32));
-      g.fillStyle = '#d9b3ba';
+      g.fillStyle = '#b4b9c2';
     } else {
       for (let m = 0; m < teclas.length; m++)
         if (teclas[m] && m % 12 === 0) {
-          g.fillStyle = '#3a1a28';
+          g.fillStyle = '#2a2d33';
           g.fillRect(teclas[m].x, 0, 1, B);
         }
       for (const n of N) {
@@ -389,7 +393,17 @@ const Practica = (() => {
           if (!q || !!q.n !== !!nn) continue;
           const er = ya - (pul.get(-m) || -9999) < 350,
             bi = ya - (pul.get(m) || -9999) < 350;
-          g.fillStyle = er ? '#ff5a5a' : bi ? '#b9e34d' : act.has(m) ? '#ffc94d' : suena.has(m) ? '#c3a6ff' : q.n ? '#14060c' : '#fff';
+          g.fillStyle = er
+            ? '#ff5a5a'
+            : bi
+              ? '#b9e34d'
+              : act.has(m)
+                ? '#ffe14d'
+                : suena.has(m)
+                  ? '#6f9bff'
+                  : q.n
+                    ? '#101114'
+                    : '#fff';
           red(q.x + 0.5, B, q.w - 1, (H - B) * (q.n ? 0.62 : 1), [0, 0, 5, 5]);
           g.fill();
           if (!q.n && m % 12 === 0 && q.w > 16) {
@@ -400,7 +414,7 @@ const Practica = (() => {
             g.fillText(M.midi(m), q.x + q.w / 2, H - 8);
           }
         }
-      g.fillStyle = '#fff1ea';
+      g.fillStyle = '#f4f5f6';
       g.fillRect(0, B - 3, W, 3);
     }
     if (mic) {

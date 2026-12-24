@@ -11,6 +11,8 @@ Web y app para grupos musicales. De una canción saca los acordes, el pulso, el 
 - **Hojas de Word.** Lee la letra con acordes encima y la encaja con la grabación, con repeticiones y cambios de tono.
 - **Tono y capo.** Sube o baja los acordes y el audio; sugiere el capo más fácil. Guitarra, charango, piano, bajo, voz, saxo, trompeta y flauta.
 - **Grupo.** Nombre, foto, integrantes, repertorio y agenda. Se entra con un enlace, sin crear cuenta.
+- **Atril horizontal.** La letra grande con su acorde encima y, al lado, cómo se toca, el que sigue, el pulso y el compás. Basta girar el teléfono.
+- **Compases.** La canción escrita por barras, con el acorde en el pulso donde cambia.
 - **En vivo.** Uno guía y los demás siguen en su atril, conectados directo entre ellos.
 - **Práctica.** Notas y acordes que caen y esperan; escucha por micrófono o teclado MIDI.
 - **Partituras.** Lee MusicXML y MIDI, y escribe los acordes de una canción en MusicXML.
@@ -46,6 +48,8 @@ No hay base de datos. Cada integrante guarda una copia del grupo y los equipos s
 python3 -m http.server 8000
 node --test 'pruebas/*.test.js'
 ```
+
+El flujo **Teléfono** de Actions instala el APK en un emulador de Android y ensaya con dos navegadores más, sobre la web publicada y con audio sintético.
 
 ## Límites
 
