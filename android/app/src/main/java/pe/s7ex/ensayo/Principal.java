@@ -64,6 +64,14 @@ public class Principal extends Activity {
                 return true;
             }
 
+            // Primera vez sin internet: aviso propio que reintenta solo, sin perder el enlace de invitación
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
+                if (!r.isForMainFrame() || !HOST.equals(r.getUrl().getHost())) return;
+                String u = r.getUrl().toString().replace("&", "&amp;").replace("\"", "%22").replace("<", "%3C");
+                v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><meta http-equiv=refresh content=\"5;url=" + u + "\"><body style='background:#1d1f23;color:#f4f5f6;font:18px sans-serif;display:grid;place-content:center;gap:20px;min-height:90vh;margin:0 24px;text-align:center'><b style='font-size:24px'>Sin internet</b><span>La primera vez hace falta conexión para abrir la app. Reintento cada pocos segundos.</span><a style='background:#ffe14d;color:#16181d;padding:14px;border-radius:12px;text-decoration:none;font-weight:bold' href=\"" + u + "\">Reintentar ahora</a>", "text/html", "UTF-8", null);
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return compartido(r);
