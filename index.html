@@ -53,10 +53,25 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
 <section class="oscura" id="toca">
   <div class="ancho">
     <h2>¿Qué tocas?</h2>
-    <p class="entra">La misma canción, escrita para ti.</p>
-    <div class="ins" role="group" aria-label="Instrumento"><button type="button" data-i="canto" aria-pressed="false">Canto</button><button type="button" data-i="guitarra" aria-pressed="false">Guitarra</button><button type="button" data-i="quena" aria-pressed="true">Quena</button><button type="button" data-i="zampona" aria-pressed="false">Zampoña</button><button type="button" data-i="piano" aria-pressed="false">Piano</button></div>
-    <figure><div class="tel"><img id="foto" src="img/web/melodia-quena.webp" width="1688" height="780" loading="lazy" alt="La melodía con los agujeros de la quena que se tapan en cada nota"></div><figcaption id="pie">Los agujeros que se tapan en cada nota.</figcaption></figure>
-    <p class="menor">También charango, bajo, saxo, trompeta y flauta.</p>
+    <p class="entra">La misma canción, escrita para tu instrumento. Elige el tuyo.</p>
+    <div class="ins" role="group" aria-label="Instrumento">
+      <button type="button" data-i="guitarra" aria-pressed="true"><img src="img/web/mini-guitarra.webp" width="480" height="300" alt=""><span>Guitarra</span></button>
+      <button type="button" data-i="charango" aria-pressed="false"><img src="img/web/mini-charango.webp" width="480" height="300" alt=""><span>Charango</span></button>
+      <button type="button" data-i="bajo" aria-pressed="false"><img src="img/web/mini-bajo.webp" width="480" height="300" alt=""><span>Bajo</span></button>
+      <button type="button" data-i="piano" aria-pressed="false"><img src="img/web/mini-piano.webp" width="480" height="300" alt=""><span>Piano</span></button>
+      <button type="button" data-i="quena" aria-pressed="false"><img src="img/web/mini-quena.webp" width="480" height="300" alt=""><span>Quena</span></button>
+      <button type="button" data-i="zampona" aria-pressed="false"><img src="img/web/mini-zampona.webp" width="480" height="300" alt=""><span>Zampoña</span></button>
+    </div>
+    <figure><div class="tel"><img id="foto" src="img/web/melodia-guitarra.webp" width="1688" height="780" alt="La melodía con la cuerda y el traste de cada nota en la guitarra"></div><figcaption id="pie" aria-live="polite">Cuerda y traste de cada nota.</figcaption></figure>
+    <p class="menor">También saxo, trompeta y flauta.</p>
+  </div>
+</section>
+
+<section class="ancho canta" id="canta">
+  <div class="dos"><h2>¿Cantas?</h2><p class="entra">El canto tiene su propio espacio: ves la melodía sílaba por sílaba y preparas la voz antes de ensayar.</p></div>
+  <div class="vistas">
+    <article><div class="tel"><img src="img/web/melodia-voz.webp" width="1688" height="780" loading="lazy" alt="La melodía de la voz: qué nota va en cada sílaba"></div><h3>Qué nota va en cada sílaba</h3><p>Sigue la altura con la letra debajo, más lento si hace falta, y repite la parte que te cuesta.</p></article>
+    <article><div class="tel"><img src="img/web/voz.webp" width="1688" height="780" loading="lazy" alt="Registro de la voz medido por la app"></div><h3>Conoce tu registro y calienta</h3><p>La app mide hasta dónde llega tu voz y arma el calentamiento según las canciones del ensayo.</p></article>
   </div>
 </section>
 
@@ -250,20 +265,35 @@ document.addEventListener('visibilitychange', () => document.hidden && sal && pa
 $('.onda').innerHTML = Array.from({ length: 34 }, (_, i) => `<i style="height:${Math.round(18 + 78 * Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.23)))}%"></i>`).join('');
 
 const PIE = {
-  canto: ['La letra grande con su acorde encima; lo que suena va resaltado.', 'El atril: la letra grande con los acordes encima y, al lado, cómo se pone el acorde', 'atril'],
   guitarra: ['Cuerda y traste de cada nota.', 'La melodía con la cuerda y el traste de cada nota en la guitarra'],
+  charango: ['Cuerda y traste de cada nota.', 'La melodía con la cuerda y el traste de cada nota en el charango'],
+  bajo: ['La línea del bajo, en sus cuatro cuerdas.', 'La línea del bajo con la cuerda y el traste de cada nota'],
+  piano: ['La tecla de cada nota.', 'La melodía sobre el teclado del piano'],
   quena: ['Los agujeros que se tapan en cada nota.', 'La melodía con los agujeros de la quena que se tapan en cada nota'],
   zampona: ['Qué tubo soplar, en el arca o en la ira.', 'La melodía con los tubos de arca e ira de la zampoña'],
-  piano: ['La tecla de cada nota.', 'La melodía sobre el teclado del piano'],
 };
-for (const b of document.querySelectorAll('[data-i]'))
-  b.onclick = () => {
-    for (const x of document.querySelectorAll('[data-i]')) x.setAttribute('aria-pressed', x === b);
-    const k = b.dataset.i;
-    $('#foto').src = `img/web/${PIE[k][2] || 'melodia-' + k}.webp`;
-    $('#foto').alt = PIE[k][1];
-    $('#pie').textContent = PIE[k][0];
+let pedido = 0;
+for (const b of todos('[data-i]')) {
+  const im = new Image(),
+    ruta = `img/web/melodia-${b.dataset.i}.webp`,
+    baja = () => (im.src ||= ruta);
+  b.onpointerdown = baja;
+  b.onclick = async () => {
+    const yo = ++pedido;
+    todos('[data-i]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('#toca figure').classList.add('espera');
+    baja();
+    // la imagen y su texto cambian juntos, cuando la captura ya se descargó
+    await im.decode().catch(() => {});
+    if (yo !== pedido) return;
+    $('#foto').src = ruta;
+    [$('#pie').textContent, $('#foto').alt] = PIE[b.dataset.i];
+    $('#toca figure').classList.remove('espera');
   };
+  b.trae = baja;
+}
+// las demás se descargan al acercarse a la sección, para que cambien al instante
+new IntersectionObserver((e, o) => e.some(x => x.isIntersecting) && (o.disconnect(), todos('[data-i]').forEach(b => b.trae())), { rootMargin: '600px' }).observe($('#toca'));
 
 // Fuera de Android el botón lleva a las instrucciones y al código QR
 if (!/Android/i.test(navigator.userAgent)) $('[data-apk]').href = '#instalar';
