@@ -32,6 +32,7 @@ final class Puente {
         {"decoder.int8.onnx", HF, "11845274", "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"},
         {"encoder.int8.onnx", HF, "653312901", "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8"},
     };
+    private static final String[][] INSTRUMENTOS = {{"seis.onnx", WEB, "59075944", "e671da4e16e305dae122ab6400d8fe5286e76844d34fce4d52b851259e04c1ed"}};
     private final Principal app;
     private final WebView web;
     private final File mod, tmp;
@@ -50,9 +51,9 @@ final class Puente {
 
     @JavascriptInterface public void completa(boolean si) { app.runOnUiThread(() -> app.completa(si)); }
 
-    private long faltan(boolean solo) {
+    private long faltan(String[][] cuales) {
         long s = 0;
-        for (String[] m : MODELOS) if ((!solo || m[1].equals(WEB)) && new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
+        for (String[] m : cuales) if (new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
         return s;
     }
 
@@ -66,7 +67,7 @@ final class Puente {
     public String oidoEstado(String k) {
         if (!llave.equals(k)) return "{}";
         boolean ok = Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.length > 0 && memoria() > 3_400_000_000L;
-        return String.format(Locale.ROOT, "{\"ok\":%b,\"mb\":%d,\"sep\":%d,\"gb\":%.1f,\"libre\":%d,\"ocupado\":%b}", ok, Math.round(faltan(false) / 1e6), Math.round(faltan(true) / 1e6), memoria() / 1e9, app.getFilesDir().getUsableSpace() / 1_000_000, ocupado.get());
+        return String.format(Locale.ROOT, "{\"ok\":%b,\"mb\":%d,\"seis\":%d,\"gb\":%.1f,\"libre\":%d,\"ocupado\":%b}", ok, Math.round(faltan(MODELOS) / 1e6), Math.round(faltan(INSTRUMENTOS) / 1e6), memoria() / 1e9, app.getFilesDir().getUsableSpace() / 1_000_000, ocupado.get());
     }
 
     /** Recibe el audio por partes. pista: «est» (estéreo 44,1 kHz) o «mix» (mono 16 kHz), 16 bits. */
@@ -107,30 +108,44 @@ final class Puente {
         if (l != null) for (File f : l) f.delete();
     }
 
+    /** Una de las seis pistas (mono 32 kHz, 16 bits). */
     @JavascriptInterface
-    public boolean oidoCorre(String k) { return corre(k, false); }
+    public String oidoPista(String k, int cual, int desde, int n) { return lee(k, "p" + Math.max(0, Math.min(5, cual)) + ".s16", desde, n); }
 
-    /** Solo separa la voz de los instrumentos, sin buscar la letra: descarga 40 MB en vez de 711. */
+    private interface Trabajo { String hace(Oido o) throws Exception; }
+
+    /** Separa la voz y saca la letra. */
     @JavascriptInterface
-    public boolean oidoSepara(String k) { return corre(k, true); }
+    public boolean oidoCorre(String k) {
+        return corre(k, MODELOS, o -> {
+            File voz = new File(tmp, "voz.s16");
+            o.separa(new File(mod, "voz.onnx"), new File(mod, "acompanamiento.onnx"), new Oido.Pista(new File(tmp, "est.s16")), voz, new File(tmp, "aco.s16"), new File(tmp, "voz44.s16"), this::avisa);
+            avisa("letra", 0);
+            o.preparaLetra(mod);
+            return Oido.json(o.transcribe(new Oido.Pista(new File(tmp, "mix.s16")), new Oido.Pista(voz), this::avisa));
+        });
+    }
 
-    private boolean corre(String k, boolean solo) {
+    /** Separa cada instrumento. Devuelve cuánto suena cada pista. */
+    @JavascriptInterface
+    public boolean oidoSeis(String k) {
+        return corre(k, INSTRUMENTOS, o -> {
+            File[] p = new File[6];
+            for (int i = 0; i < 6; i++) p[i] = new File(tmp, "p" + i + ".s16");
+            double[] db = o.seis(new File(mod, "seis.onnx"), new Oido.Pista(new File(tmp, "est.s16")), p, this::avisa);
+            return "{\"db\":" + Arrays.toString(db) + "}";
+        });
+    }
+
+    private boolean corre(String k, String[][] modelos, Trabajo t) {
         if (!llave.equals(k) || !ocupado.compareAndSet(false, true)) return false;
-        Thread t = new Thread(() -> {
+        Thread h = new Thread(() -> {
             String r;
             Oido o = null;
             try {
-                baja(solo);
-                long m = memoria();
-                o = new Oido(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), m < 7_000_000_000L);
-                File voz = new File(tmp, "voz.s16");
-                o.separa(new File(mod, "voz.onnx"), new File(mod, "acompanamiento.onnx"), new Oido.Pista(new File(tmp, "est.s16")), voz, new File(tmp, "aco.s16"), new File(tmp, "voz44.s16"), this::avisa);
-                if (solo) r = "{\"ok\":null}";
-                else {
-                    avisa("letra", 0);
-                    o.preparaLetra(mod);
-                    r = "{\"ok\":" + Oido.json(o.transcribe(new Oido.Pista(new File(tmp, "mix.s16")), new Oido.Pista(voz), this::avisa)) + "}";
-                }
+                baja(modelos);
+                o = new Oido(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), memoria() < 7_000_000_000L);
+                r = "{\"ok\":" + t.hace(o) + "}";
             } catch (Throwable e) {
                 android.util.Log.w("Ensayo", "No pude escuchar la canción", e);
                 r = "{\"error\":\"" + (e instanceof OutOfMemoryError ? "memoria" : e instanceof java.io.IOException ? "red" : "oido") + "\"}";
@@ -139,8 +154,8 @@ final class Puente {
             ocupado.set(false);
             dile(r);
         }, "oido");
-        t.setPriority(Thread.NORM_PRIORITY - 1);
-        t.start();
+        h.setPriority(Thread.NORM_PRIORITY - 1);
+        h.start();
         return true;
     }
 
@@ -156,11 +171,10 @@ final class Puente {
     }
 
     /** Descarga lo que falte, retoma lo que quedó a medias y comprueba la huella de cada archivo. */
-    private void baja(boolean solo) throws Exception {
+    private void baja(String[][] cuales) throws Exception {
         mod.mkdirs();
-        long tot = faltan(solo), van = 0;
-        for (String[] m : MODELOS) {
-            if (solo && !m[1].equals(WEB)) continue;
+        long tot = faltan(cuales), van = 0;
+        for (String[] m : cuales) {
             File f = new File(mod, m[0]), p = new File(mod, m[0] + ".parte");
             long n = Long.parseLong(m[2]);
             if (f.length() == n) continue;

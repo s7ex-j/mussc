@@ -143,77 +143,94 @@ const A = (() => {
     },
     a: t => Uint8Array.from(atob(t), c => c.charCodeAt(0)),
   };
-  const obrero = (msg, tr, avisa) => {
+  // tope: si no avanza en ese tiempo, se da por perdido
+  const obrero = (msg, tr, avisa, tope) => {
     const wk = new Worker('js/oido.js', { type: 'module' });
     return new Promise((ok, no) => {
+      let to;
       const fin = (f, v) => {
-        wk.terminate();
-        f(v);
+          clearTimeout(to);
+          wk.terminate();
+          f(v);
+        },
+        reloj = () => {
+          clearTimeout(to);
+          if (tope) to = setTimeout(() => fin(no, new Error('lento')), tope);
+        };
+      reloj();
+      wk.onmessage = ({ data: d }) => {
+        if (d.avance) {
+          reloj();
+          return avisa(d.avance);
+        }
+        d.error ? fin(no, new Error(d.error)) : fin(ok, d.ok);
       };
-      wk.onmessage = ({ data: d }) => (d.avance ? avisa(d.avance) : d.error ? fin(no, new Error(d.error)) : fin(ok, d.ok));
       wk.onerror = e => fin(no, new Error(e.message || 'oido'));
       wk.postMessage(msg, tr);
     });
   };
+  // Conversación con el código nativo del APK
+  async function manda(pista, n, lee, avisa) {
+    const T = 262144;
+    for (let i = 0; i < n; i += T) {
+      const u = new Int16Array(Math.min(T, n - i));
+      for (let j = 0; j < u.length; j++) u[j] = Math.max(-32768, Math.min(32767, Math.round(lee(i + j) * 32767)));
+      if (!Equipo.oidoDato(window.__llave, pista, !i, B64.de(new Uint8Array(u.buffer)))) throw new Error('oido');
+      avisa({ fase: 'pasar', p: i / n });
+      await espera(0);
+    }
+  }
+  const corre = (f, avisa) =>
+    new Promise((ok, no) => {
+      window.__oido = d => (d.avance ? avisa(d.avance) : d.error ? no(new Error(d.error)) : ok(d.ok));
+      if (!f()) no(new Error('oido'));
+    }).finally(() => (window.__oido = null));
+  async function lee(f) {
+    const tr = [];
+    for (let i = 0; ;) {
+      const t = f(i, 1 << 20);
+      if (!t) break;
+      const u = B64.a(t);
+      tr.push(u);
+      i += u.length;
+      await espera(0);
+    }
+    return new Blob(tr);
+  }
   // Cuántos MB faltan descargar en el navegador
-  async function falta(solo) {
+  async function falta(seis) {
     try {
       const cc = await caches.open('modelos-v1'),
         ks = (await cc.keys()).map(k => k.url);
-      return [
-        ['encoder.int8', 653],
-        ['decoder.int8', 12],
-        ['joiner.int8', 6],
-        ['voz.onnx', 20],
-        ['acompanamiento', 20],
-      ]
-        .slice(solo ? 3 : 0)
-        .reduce((s, [n, mb]) => s + (ks.some(k => k.includes(n)) ? 0 : mb), 0);
+      return (
+        seis
+          ? [['seis.onnx', 59]]
+          : [
+              ['encoder.int8', 653],
+              ['decoder.int8', 12],
+              ['joiner.int8', 6],
+              ['voz.onnx', 20],
+              ['acompanamiento', 20],
+            ]
+      ).reduce((s, [n, mb]) => s + (ks.some(k => k.includes(n)) ? 0 : mb), 0);
     } catch {
-      return solo ? 40 : 711;
+      return seis ? 59 : 711;
     }
   }
   // Devuelve { oido, aco, voz }: lo que oyó cada pasada, el acompañamiento a 11,025 kHz y la voz a 44,1 kHz (16 bits)
-  // solo: separa la voz de los instrumentos y no busca la letra
-  async function escucha(blob, avisa, solo) {
+  async function escucha(blob, avisa) {
     const b = await decodifica(blob);
     if (b.duration > 900) throw new Error('largo');
     const nat = await nativo(),
       est = await remuestra(b, 2, 44100),
-      mix = solo ? null : (await remuestra(b, 1, 16000)).getChannelData(0);
+      mix = (await remuestra(b, 1, 16000)).getChannelData(0);
     if (nat) {
-      if (solo && !Equipo.oidoSepara) throw new Error('version');
       const k = window.__llave,
-        manda = async (pista, n, lee) => {
-          const T = 262144;
-          for (let i = 0; i < n; i += T) {
-            const u = new Int16Array(Math.min(T, n - i));
-            for (let j = 0; j < u.length; j++) u[j] = Math.max(-32768, Math.min(32767, Math.round(lee(i + j) * 32767)));
-            if (!Equipo.oidoDato(k, pista, !i, B64.de(new Uint8Array(u.buffer)))) throw new Error('oido');
-            avisa({ fase: 'pasar', p: i / n });
-            await espera(0);
-          }
-        },
         L = est.getChannelData(0),
         R = est.numberOfChannels > 1 ? est.getChannelData(1) : L;
-      await manda('est', L.length * 2, i => (i & 1 ? R : L)[i >> 1]);
-      if (mix) await manda('mix', mix.length, i => mix[i]);
-      const oido = await new Promise((ok, no) => {
-        window.__oido = d => (d.avance ? avisa(d.avance) : d.error ? no(new Error(d.error)) : ok(d.ok));
-        if (!(solo ? Equipo.oidoSepara(k) : Equipo.oidoCorre(k))) no(new Error('oido'));
-      }).finally(() => (window.__oido = null));
-      const lee = async f => {
-        const tr = [];
-        for (let i = 0; ;) {
-          const t = f(i, 1 << 20);
-          if (!t) break;
-          const u = B64.a(t);
-          tr.push(u);
-          i += u.length;
-          await espera(0);
-        }
-        return new Blob(tr);
-      };
+      await manda('est', L.length * 2, i => (i & 1 ? R : L)[i >> 1], avisa);
+      await manda('mix', mix.length, i => mix[i], avisa);
+      const oido = await corre(() => Equipo.oidoCorre(k), avisa);
       const s = new Int16Array(await (await lee((i, n) => Equipo.oidoLee(k, i, n))).arrayBuffer()),
         v = Equipo.oidoVoz ? await lee((i, n) => Equipo.oidoVoz(k, i, n)) : null;
       Equipo.oidoLimpia(k);
@@ -233,51 +250,9 @@ const A = (() => {
       },
       a11 = nivela(await baja(aco, 11025)),
       v44 = new Blob([Int16Array.from(voz, v => Math.max(-1, Math.min(1, v)) * 32767)]);
-    if (solo) return { oido: null, aco: a11, voz: v44 };
     const v16 = await baja(voz, 16000),
       x = mix.slice();
     return { oido: await obrero({ op: 'letra', x, voz: v16 }, [x.buffer, v16.buffer], avisa), aco: a11, voz: v44 };
-  }
-  const deVoz = async vb => {
-    const s = new Int16Array(await vb.arrayBuffer()),
-      o = new OfflineAudioContext(1, s.length, 44100),
-      b = o.createBuffer(1, s.length, 44100),
-      x = b.getChannelData(0);
-    for (let i = 0; i < s.length; i++) x[i] = s[i] / 32768;
-    return b;
-  };
-  // Notas de la melodía cantada, desde la voz separada. o: { pulsos, cents, tono, cortes }
-  async function melodia(vb, o, avisa) {
-    const x = nivela((await remuestra(await deVoz(vb), 1, 11025)).getChannelData(0).slice());
-    return x ? pide({ op: 'melodia', x, o }, [x.buffer], avisa) : [];
-  }
-  // Mezcla de la voz con los instrumentos: cuánto de cada uno
-  const MEZCLA = { baja: [1, 0.25], sin: [1, 0], solo: [0, 1] };
-  async function mezcla(blob, vb, modo) {
-    const [gi, gv] = MEZCLA[modo],
-      b = await remuestra(await decodifica(blob), 2, 44100),
-      v = new Int16Array(await vb.arrayBuffer()),
-      n = b.length,
-      o = new Int16Array(n * 2);
-    for (let c = 0; c < 2; c++) {
-      const y = b.getChannelData(c);
-      for (let i = 0; i < n; i++) o[2 * i + c] = Math.max(-1, Math.min(1, gi * y[i] + ((gv - gi) * (v[i] || 0)) / 32768)) * 32767;
-    }
-    const h = new DataView(new ArrayBuffer(44)),
-      t = (p, s) => [...s].forEach((x, i) => h.setUint8(p + i, x.charCodeAt(0)));
-    t(0, 'RIFF');
-    h.setUint32(4, 36 + o.byteLength, true);
-    t(8, 'WAVEfmt ');
-    h.setUint32(16, 16, true);
-    h.setUint16(20, 1, true);
-    h.setUint16(22, 2, true);
-    h.setUint32(24, 44100, true);
-    h.setUint32(28, 176400, true);
-    h.setUint16(32, 4, true);
-    h.setUint16(34, 16, true);
-    t(36, 'data');
-    h.setUint32(40, o.byteLength, true);
-    return new Blob([h, o], { type: 'audio/wav' });
   }
   const nivela = x => {
     let m = 0;
@@ -405,8 +380,7 @@ const A = (() => {
     cx,
     analizar,
     compas,
-    melodia,
-    mezcla,
+    _: { decodifica, remuestra, obrero, pide, nivela, espera, nativo, B64, cx, manda, corre, lee },
     escucha,
     nativo,
     falta,

@@ -685,7 +685,8 @@
     at: 0,
     vel: 1,
     semis: 0,
-    mez: 'todo',
+    vols: null,
+    pis: null,
     dx: 0,
     linea: -1,
     j: -2,
@@ -705,7 +706,12 @@
             : R.pos;
   let alFin = null;
   let url;
-  const fuente = b => {
+  const fuente = (b, n = 0) => {
+    Pistas.conecta(
+      au,
+      n,
+      R.pis?.map(p => vol(p.k)),
+    );
     const p = au.currentTime,
       t = R.toca;
     if (url) URL.revokeObjectURL(url);
@@ -726,7 +732,8 @@
       bucle: null,
       pos: 0,
       semis: 0,
-      mez: 'todo',
+      vols: null,
+      pis: null,
       hecho: 'todo',
       voz: null,
       dx: 0,
@@ -739,7 +746,7 @@
     if (R.id !== c.id) return;
     if (b) {
       R.audio = true;
-      R.voz = await D.audio.dame(c.id + ':voz');
+      R.pis = await pistasDe(c);
       if (R.id !== c.id) return;
       fuente(b);
       pinta();
@@ -788,9 +795,26 @@
     let d = M.mod(tonoGrupo(c).r - k.r + (tonoGrupo(c).m !== k.m ? (k.m ? -3 : 3) * -1 : 0));
     return d > 6 ? d - 12 : d;
   };
+  // Pistas separadas que hay en este equipo: [{k, b}], o nada
+  async function pistasDe(c) {
+    const l = await D.audio.dame(c.id + ':pistas');
+    if (l) {
+      const o = [];
+      for (const k of JSON.parse(await l.text())) {
+        const b = k === 'resto' || (await D.audio.dame(c.id + ':p:' + k));
+        if (b) o.push({ k, b });
+      }
+      if (o.length > 1) return o;
+    }
+    // separada con una versión anterior: solo la voz
+    const v = await D.audio.dame(c.id + ':voz');
+    return v ? [{ k: 'voz', b: v, cruda: true }, { k: 'resto' }] : null;
+  }
+  const quitaPistas = id => [':voz', ':pistas', ...Pistas.SEIS.map(k => ':p:' + k)].forEach(k => D.audio.quita(id + k));
+  // Deja sonando la canción en el tono pedido y, si se movió el mezclador, con sus pistas por separado
   async function afinar(c) {
     const d = M.mod2(difAudio(c) + R.dx + 5, 12) - 5,
-      m = R.voz ? R.mez : 'todo',
+      m = R.pis && R.vols ? 'pistas' : 'todo',
       k = d + m;
     if (!R.audio || (R.semis === d && R.hecho === m)) return;
     R.semis = d;
@@ -800,36 +824,81 @@
     if (!b || !sigue()) return;
     if (!d && m === 'todo') return fuente(b);
     try {
-      let w = b;
-      if (m !== 'todo') {
-        aviso('Preparando el audio…', 0);
-        w = await A.mezcla(b, R.voz, m);
-        if (!sigue()) return;
-      }
-      if (d) {
+      let w;
+      if (m === 'pistas') {
+        aviso('Preparando las pistas…', 0);
+        w = await Pistas.junta(b, R.pis, d, p => sigue() && aviso(`Preparando las pistas… ${Math.round(p * 100)} %`, 0));
+      } else {
         aviso('Cambiando el tono del audio…', 0);
-        w = await A.tono(w, d, p => {
-          if (sigue()) aviso(`Cambiando el tono del audio… ${Math.round(p * 100)} %`, 0);
-        });
+        w = await A.tono(b, d, p => sigue() && aviso(`Cambiando el tono del audio… ${Math.round(p * 100)} %`, 0));
       }
-      if (sigue()) {
-        fuente(w);
-        aviso(
-          d
-            ? 'El audio ya suena en ' + nt(M.moverTono(tonoGrupo(c), R.dx))
-            : { baja: 'Voz más baja.', sin: 'Sin voz.', solo: 'Solo la voz.' }[m],
-          3000,
-        );
-      }
-    } catch {
+      if (!sigue()) return;
+      fuente(w, m === 'pistas' ? R.pis.length : 0);
+      aviso(
+        m === 'pistas' ? 'Listo: mueve cada pista como quieras.' : 'El audio ya suena en ' + nt(M.moverTono(tonoGrupo(c), R.dx)),
+        3000,
+      );
+    } catch (e) {
+      console.warn(e);
       if (!sigue()) return;
       R.semis = 0;
-      R.hecho = R.mez = 'todo';
+      R.hecho = 'todo';
+      R.vols = null;
       fuente(b);
       aviso(
-        d ? 'No se pudo cambiar el tono del audio. Los acordes sí cambiaron.' : 'No se pudo mezclar el audio en este equipo.',
+        m === 'pistas'
+          ? 'No se pudieron mezclar las pistas en este equipo.'
+          : 'No se pudo cambiar el tono del audio. Los acordes sí cambiaron.',
       );
     }
+  }
+  // ---- mezclador
+  const MIA = { guitarra: 'guitarra', charango: 'guitarra', bajo: 'bajo', piano: 'piano', voz: 'voz' };
+  const miPista = () => {
+    const k = MIA[P.instr] || 'otros';
+    return R.pis?.some(p => p.k === k) ? k : null;
+  };
+  const vol = k => R.vols?.[k] ?? 1;
+  function preajuste() {
+    const v = R.pis.map(p => [p.k, vol(p.k)]),
+      y = miPista(),
+      es = f => v.every(([k, x]) => x === f(k));
+    return es(() => 1)
+      ? 'todo'
+      : es(k => +(k !== 'voz'))
+        ? 'sinvoz'
+        : y && es(k => +(k !== y))
+          ? 'sinmi'
+          : y && es(k => +(k === y))
+            ? 'solomi'
+            : '';
+  }
+  const mezclaH = () => {
+    const y = miPista(),
+      q = preajuste(),
+      n = y && Arreglo.NOMBRE[y].toLowerCase();
+    return `<div class="mzp" role="group" aria-label="Mezclas rápidas">${[
+      ['todo', 'Todo'],
+      ...(R.pis.some(p => p.k === 'voz') ? [['sinvoz', 'Sin voz']] : []),
+      ...(y && y !== 'voz' ? [['sinmi', 'Sin ' + n]] : []),
+      ...(y ? [['solomi', 'Solo ' + n]] : []),
+    ]
+      .map(([k, t]) => `<button type="button" data-a="premez" data-k="${k}" aria-pressed="${q === k}">${t}</button>`)
+      .join('')}</div><div class="mzc">${R.pis
+      .map(
+        ({ k }) =>
+          `<div><button type="button" data-a="calla" data-k="${k}" aria-pressed="${vol(k) > 0}">${Arreglo.NOMBRE[k]}</button><input type="range" class="linea" data-vol="${k}" min="0" max="1" step="0.05" value="${vol(k)}" style="--p:${100 * vol(k)}%" aria-label="Volumen de ${Arreglo.NOMBRE[k].toLowerCase()}"></div>`,
+      )
+      .join('')}</div>`;
+  };
+  function mueve(f) {
+    const c = cancion(R.id);
+    if (!c || !R.pis) return;
+    R.vols = Object.fromEntries(R.pis.map(p => [p.k, f(p.k)]));
+    R.pis.forEach((p, i) => Pistas.volumen(i, vol(p.k)));
+    if (R.pis.every(p => vol(p.k) === 1) && R.hecho !== 'pistas') R.vols = null;
+    document.querySelectorAll('.mzx').forEach(e => (e.innerHTML = mezclaH()));
+    afinar(c);
   }
   function tocar() {
     if (R.sig) return;
@@ -1298,18 +1367,11 @@
     <aside class="panel">${tp ? `<section id="esc" aria-label="Lo que suena ahora"><div id="esA"></div><div class="sgte"><small>Sigue <b id="falta"></b></small><div id="esS"></div></div><div class="pulsos" aria-hidden="true">${Array.from({ length: o.comp }, (_, n) => `<i>${n + 1}</i>`).join('')}</div><p class="ncom">Compás <b id="nCom">–</b></p></section>` : ''}
       ${
         R.audio && R.id === c.id
-          ? R.voz
-            ? `<section class="pan mz"><h2>Qué quieres oír</h2><div class="segm" role="group" aria-label="Qué quieres oír">${[
-                ['todo', 'Todo'],
-                ['baja', 'Voz baja'],
-                ['sin', 'Sin voz'],
-                ['solo', 'Solo voz'],
-              ]
-                .map(([k, t]) => `<button data-a="mezcla" data-k="${k}" aria-pressed="${R.mez === k}">${t}</button>`)
-                .join('')}</div></section>`
+          ? R.pis
+            ? `<section class="pan mz"><h2>Pistas</h2><div class="mzx">${mezclaH()}</div>${R.pis.length < 3 && ed ? `<button data-a="separar" style="margin-top:12px">${ic('git-compare')}<span>Separar cada instrumento</span></button>` : ''}</section>`
             : fondo
               ? ''
-              : `<section class="pan mz"><button data-a="separar">${ic('git-compare')}<span>Separar voz e instrumentos</span></button></section>`
+              : `<section class="pan mz"><button data-a="separar">${ic('git-compare')}<span>Separar por instrumento</span></button><p class="sua">Voz, guitarra, bajo, batería y más, con la partitura de cada uno.</p></section>`
           : ''
       }<section class="pan aj"><div class="aj1"><span>Tono</span><div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(K)}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div></div>
       <label class="aj1"><span>Toco</span><select id="instr">${Object.entries(M.INSTR)
@@ -1586,6 +1648,8 @@
         anota(c);
         c.det = det;
         c.bpm ||= det.bpm;
+        c.pis = c.mel = null;
+        quitaPistas(c.id);
         for (const l of c.ls) {
           delete l.t;
           (l.c || []).forEach(x => delete x.t);
@@ -1688,22 +1752,126 @@
   async function pideSeparar(c) {
     if (fondo) return aviso('Ya estoy escuchando una canción. Espera a que termine.');
     const n = await A.nativo(),
-      vieja = n && !Equipo.oidoSepara,
+      vieja = n && !Equipo.oidoSeis,
       web = !n && celular(),
       va = n ? n.ok && !vieja : !web,
-      mb = n ? (n.sep ?? 40) : await A.falta(true);
-    if (va && !mb) return completo(c, true);
-    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Separar voz e instrumentos</h2>${
+      mb = n ? (n.seis ?? 59) : await A.falta(true),
+      nub = Nube.lista();
+    if ((va && !mb) || nub) return porInstrumento(c);
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Separar por instrumento</h2>${
       va
-        ? `<p>Sirve para ensayar sin la voz, oír solo la voz, sacar la melodía y acertar más con los acordes. La canción no sale de este equipo.</p><p><b>Hay que descargar ${mb} MB una sola vez.</b></p><div class="fila"><button class="f" value="si">Descargar y separar</button><button value="no">Ahora no</button></div>`
+        ? `<p>Voz, guitarra, bajo, batería, piano y lo demás, cada uno con su volumen, y con las notas de cada instrumento para practicarlas o leerlas en partitura. La canción no sale de este equipo.</p>${mb ? `<p><b>Hay que descargar ${mb} MB una sola vez.</b></p>` : ''}<p class="sua">Es un trabajo pesado: según el equipo toma desde un par de minutos hasta un cuarto de hora. Puedes seguir usando la app, pero no la cierres.</p><div class="fila"><button class="f" value="si">${mb ? 'Descargar y separar' : 'Separar'}</button><button value="no">Ahora no</button></div>`
         : `<p>${vieja ? 'Para esto hace falta la versión nueva de la app.' : sinMemoria(n)}</p><div class="fila">${vieja || web ? `<a class="bt f" href="${APK}" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Cerrar</button></div>`
-    }</form>`;
+    }<button value="nube" class="lin">Hacerlo en la nube con mi propia cuenta</button></form>`;
     dlg.onclose = () => {
       dlg.onclose = null;
-      if (dlg.returnValue === 'si') completo(c, true);
+      if (dlg.returnValue === 'si') porInstrumento(c);
+      if (dlg.returnValue === 'nube') X.nube();
     };
     dlg.returnValue = '';
     dlg.showModal();
+  }
+  const guardaPistas = async (id, ps) => {
+    for (const p of ps) if (p.b && !(await D.audio.pon(id + ':p:' + p.k, p.b))) return false;
+    await D.audio.quita(id + ':voz');
+    return D.audio.pon(id + ':pistas', new Blob([JSON.stringify(ps.map(p => p.k))]));
+  };
+  // Pistas, notas de cada una y acordes afinados
+  async function porInstrumento(c0) {
+    if (fondo) return;
+    const id = c0.id,
+      { b, off } = await audioDe(c0);
+    if (!b || off) return aviso('Primero agrega el audio de esta canción.');
+    const antes = JSON.stringify(c0.ls),
+      ini = Date.now();
+    fondo = { id, t: 'Preparando el audio', p: 0 };
+    despierta();
+    if (rutaId() === id) pinta();
+    let t0 = 0;
+    const pon = (t, p) => {
+        fondo.t = t;
+        fondo.p = p;
+        const e = $('#foT'),
+          q = $('#foP');
+        if (e && e.textContent !== t) e.textContent = t;
+        if (q) q.style.width = 100 * p + '%';
+      },
+      av = d => {
+        if (d.fase === 'seis') {
+          t0 ||= Date.now();
+          const f = ((Date.now() - t0) / 60000) * (1 / Math.max(0.01, d.p) - 1);
+          return pon(
+            'Separando los instrumentos' +
+              (d.p > 0.06 ? `, ${f < 1 ? 'falta menos de un minuto' : `faltan unos ${Math.ceil(f)} minutos`}` : ''),
+            d.p,
+          );
+        }
+        pon(
+          (d.t || ETAPA[d.fase] || 'Separando los instrumentos') +
+            (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''),
+          d.p,
+        );
+      };
+    let err = null,
+      bien = true;
+    try {
+      let ps,
+        pis = null;
+      if (Nube.lista()) ({ ps, pis } = await Nube.trabaja(b, av));
+      else ps = await Pistas.separa(b, av);
+      if (!ps.length) throw new Error('nada');
+      pon('Ubicando los compases', 0);
+      const act = await A.compas(b, p => fondo && pon('Ubicando los compases', p));
+      pon('Afinando los acordes', 0.2);
+      const det = await A.analizar(b, p => pon('Afinando los acordes', p), await Pistas.armonia(ps), act);
+      pon('Escribiendo las notas de cada instrumento', 0);
+      const c1 = cancion(id),
+        cortes = (c1?.ls || []).flatMap(l => (l.w || []).map(w => w[1])),
+        locales = await Pistas.notas(pis ? ps.filter(p => p.k === 'voz') : ps, { ...det, cortes }, p =>
+          pon('Escribiendo las notas de cada instrumento', p),
+        );
+      pon('Guardando las pistas', 0);
+      const arch = [];
+      for (const [i, p] of ps.entries()) {
+        arch.push({ k: p.k, b: p.arch || (await Pistas.comprime(p.b)) });
+        pon('Guardando las pistas', (i + 1) / ps.length);
+      }
+      bien = await guardaPistas(id, arch);
+      const c = cancion(id);
+      if (!c) throw new Error('fue');
+      anota(c);
+      c.pis = { ...pis, ...locales };
+      c.mel = null;
+      // la letra ya puesta manda; si solo había acordes, se rehacen con lo que se oye ahora
+      if (c.auto && !c.completa && JSON.stringify(c.ls) === antes) {
+        c.tono = det.tono;
+        c.semis = 0;
+        c.ls = M.boceto(det);
+        c.det = det;
+      } else c.det = c.det ? { ...c.det, pulsos: det.pulsos, unos: det.unos, fase: det.fase, compas: det.compas } : det;
+      c.bpm = det.bpm;
+      c.compas = det.compas;
+      await guarda(c);
+      if (R.id === id) R.id = null;
+      if (rutaId() === id) await cargar(c);
+    } catch (e) {
+      console.error(e);
+      err = e.message;
+    }
+    fondo = null;
+    if (rutaId() === id || !err) pinta();
+    aviso(
+      !err
+        ? `Listo en ${Math.max(1, Math.round((Date.now() - ini) / 60000))} min: mueve cada pista, y mira sus notas en Practicar o Partitura.${bien ? '' : ' No hubo espacio para guardar las pistas; las notas sí quedaron.'}`
+        : err.startsWith('nube:')
+          ? err.slice(5)
+          : /memor|alloc|memory/i.test(err)
+            ? 'A este equipo no le alcanzó la memoria. Cierra otras apps o hazlo desde otro.'
+            : err === 'red' || /fetch|modelo|network/i.test(err)
+              ? 'Se cortó la descarga. Vuelve a intentarlo.'
+              : 'No se pudieron separar los instrumentos en este equipo.',
+      9000,
+    );
   }
   // Pregunta una sola vez: descarga y trabajo corren por cuenta de este equipo
   async function pideCompleto(c) {
@@ -1727,12 +1895,12 @@
             )} Basta con que lo haga una persona del grupo, desde un teléfono con más memoria o una computadora: a los demás les llega la hoja lista.</p>
       <div class="fila">${web ? `<a class="bt f" href="${APK}" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Seguir con los acordes</button></div>`
       }
-      ${puede_ && !(n && !Equipo.oidoSepara) ? `<button value="sep" class="lin">Sin letra: solo separar voz e instrumentos y afinar los acordes (${n ? (n.sep ?? 40) : '40'} MB)</button>` : ''}
+      ${puede_ && !(n && !Equipo.oidoSeis) ? `<button value="sep" class="lin">Sin letra: separar cada instrumento y sacar sus notas (${n ? (n.seis ?? 59) : 59} MB)</button>` : ''}
       <button value="lig" class="lin">Usar la versión ligera: unos 80 MB, con más errores</button></form>`;
     dlg.onclose = () => {
       dlg.onclose = null;
       if (dlg.returnValue === 'lig') return detLetra();
-      if (dlg.returnValue === 'sep') return completo(c, true);
+      if (dlg.returnValue === 'sep') return porInstrumento(c);
       if (dlg.returnValue !== 'si') return;
       P.oido = 'si';
       guardaP();
@@ -1741,7 +1909,7 @@
     dlg.returnValue = '';
     dlg.showModal();
   }
-  async function completo(c0, solo) {
+  async function completo(c0) {
     if (fondo) return;
     const id = c0.id,
       { b, off } = await audioDe(c0);
@@ -1760,12 +1928,10 @@
     };
     let err = null;
     try {
-      const { oido, aco, voz } = await A.escucha(
-        b,
-        d => pon((ETAPA[d.fase] || '') + (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''), d.p),
-        solo,
+      const { oido, aco, voz } = await A.escucha(b, d =>
+        pon((ETAPA[d.fase] || '') + (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''), d.p),
       );
-      if (voz && !off) await D.audio.pon(id + ':voz', voz);
+      if (voz && !off && !(await D.audio.dame(id + ':pistas'))) await D.audio.pon(id + ':voz', voz);
       pon('Ubicando los compases', 0);
       const act = await A.compas(b, p => fondo && pon('Ubicando los compases', p));
       pon('Buscando los acordes sin la voz encima', 0.1);
@@ -1785,21 +1951,17 @@
       const mia = !c.auto || JSON.stringify(c.ls) !== antes;
       if (voz) {
         pon('Sacando la melodía', 0);
-        const pal = (oido?.[2] || oido?.[0] || []).flat().map(w => w[1]),
-          ns = await A.melodia(voz, { pulsos: det.pulsos, cents: det.cents, tono: M.leerTono(det.tono), cortes: pal }, p =>
-            pon('Sacando la melodía', p),
-          ).catch(() => []);
-        c.mel = ns.length > 7 ? ns.map(n => [+(n.t - off).toFixed(2), +n.d.toFixed(2), n.m]).filter(n => n[0] >= 0) : null;
-      }
-      if (solo) {
-        corre();
-        anota(c);
-        c.det = det;
-        if (!mia) {
-          c.tono = det.tono;
-          c.ls = M.boceto(det);
+        const cortes = (oido[2] || oido[0]).flat().map(w => w[1]),
+          x = Pistas.bufer(new Int16Array(await voz.arrayBuffer()), 44100),
+          { voz: v } = await Pistas.notas([{ k: 'voz', b: x }], { ...det, cortes }, p => pon('Sacando la melodía', p)).catch(
+            () => ({}),
+          );
+        if (v?.length > 21 && !off) {
+          c.pis = { ...c.pis, voz: v };
+          c.mel = null;
         }
-      } else if (mia && c.ls.some(l => l.x && !M.soloAcordes(l))) {
+      }
+      if (mia && c.ls.some(l => l.x && !M.soloAcordes(l))) {
         // la hoja la escribió alguien: se respeta y solo se corrigen sus tiempos con la voz
         const pal = oido[0]
             .flat()
@@ -1834,7 +1996,7 @@
       }
       c.bpm = det.bpm;
       c.compas = det.compas;
-      if (!solo) c.completa = 1;
+      c.completa = 1;
       await guarda(c);
       if (R.id === id) R.id = null;
       if (rutaId() === id) await cargar(c);
@@ -1846,9 +2008,7 @@
     if (rutaId() === id || !err) pinta();
     aviso(
       !err
-        ? solo
-          ? 'Listo: ya puedes elegir qué oír, y la melodía está en Practicar.'
-          : 'Listo: letra, acordes y compases. Lo que tiene línea de puntos se oyó con duda; tócalo para corregirlo.'
+        ? 'Listo: letra, acordes y compases. Lo que tiene línea de puntos se oyó con duda; tócalo para corregirlo.'
         : err === 'nada'
           ? 'No oí voz en esta canción. Los acordes ya están afinados.'
           : err === 'memoria'
@@ -2571,13 +2731,29 @@
       pinta();
     },
     lleno: () => llena(!lleno),
-    mezcla: e => {
-      const c = cancion(R.id);
-      R.mez = e.dataset.k;
-      document.querySelectorAll('[data-a=mezcla]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === R.mez));
-      afinar(c);
+    premez: e => {
+      const k = e.dataset.k,
+        y = miPista();
+      mueve(p => +(k === 'todo' || (k === 'sinvoz' ? p !== 'voz' : k === 'sinmi' ? p !== y : p === y)));
+    },
+    calla: e => mueve(p => (p === e.dataset.k ? (vol(p) ? 0 : 1) : vol(p))),
+    mezclador: () => {
+      dlg.onclose = null;
+      dlg.innerHTML = `<div class="pila"><div class="fila"><h2 class="cr">Pistas</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="mzx">${mezclaH()}</div></div>`;
+      dlg.showModal();
     },
     separar: () => pideSeparar(actual()),
+    nube: () => {
+      const n = Nube.da();
+      dlg.onclose = null;
+      dlg.innerHTML = `<form class="pila" id="fNu"><div class="fila"><h2 class="cr">Motor en la nube</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p>Opcional. Una tarjeta gráfica en tu propia cuenta de Modal separa los instrumentos y escribe sus notas con un modelo más exacto. Si lo activas, la canción que analices se envía a esa cuenta.</p><p><a href="https://github.com/s7ex-j/sala-de-ensayo/tree/main/nube" target="_blank" rel="noopener">Cómo instalarlo</a></p><label>Dirección<input id="nuU" type="url" placeholder="https://….modal.run" value="${esc(n?.url || '')}" autocomplete="off"></label><label>Llave<input id="nuL" type="password" value="${esc(n?.llave || '')}" autocomplete="off"></label><p id="nuE" role="status" class="sua">Se guardan solo en este equipo.</p><div class="fila"><button class="f">Probar y guardar</button>${n ? '<button type="button" data-a="sinNube">Dejar de usarlo</button>' : ''}</div></form>`;
+      if (!dlg.open) dlg.showModal();
+    },
+    sinNube: () => {
+      Nube.quita();
+      dlg.close();
+      aviso('Desde ahora se analiza en este equipo.');
+    },
     aqui: e => {
       R.libre = false;
       mano = 0;
@@ -2639,12 +2815,13 @@
           'Saca la letra o corrige tiempos y estrofas',
         ],
         au1 &&
-          !R.voz && [
+          (R.pis?.length || 0) < 3 && [
             'git-compare',
-            'Separar voz e instrumentos',
+            'Separar por instrumento',
             'data-a="separar"',
             'Para ensayar sin la voz y sacar la melodía',
           ],
+        ['link', 'Motor en la nube', 'data-a="nube"', Nube.lista() ? 'Activo en este equipo' : 'Opcional, con tu propia cuenta'],
         au1 && c.det && ['clock', 'Volver a ubicar los compases', 'data-a="compasear"'],
         au1 &&
           c.ls.some(l => l.x) &&
@@ -2998,7 +3175,7 @@
       parar();
       if (await D.borrar(c)) {
         D.audio.quita(c.id);
-        D.audio.quita(c.id + ':voz');
+        quitaPistas(c.id);
         R.id = null;
         ve('canciones');
         aviso('Canción eliminada');
@@ -3136,6 +3313,22 @@
     if (l) irLinea(+l.dataset.i);
   });
   document.addEventListener('submit', async e => {
+    if (e.target.id === 'fNu') {
+      e.preventDefault();
+      const b = e.target.querySelector('button.f'),
+        m = $('#nuE');
+      b.disabled = true;
+      m.textContent = 'Probando…';
+      try {
+        await Nube.guarda($('#nuU').value, $('#nuL').value);
+        dlg.close();
+        aviso('Motor en la nube listo. Se usará al separar por instrumento.', 6000);
+      } catch (x) {
+        m.textContent = x.message.replace(/^nube:/, '');
+        b.disabled = false;
+      }
+      return;
+    }
     if (e.target.id === 'fEd') {
       e.preventDefault();
       const h = $('#eH').value,
@@ -3253,6 +3446,17 @@
     gD: 'desc',
   };
   document.addEventListener('input', e => {
+    if (e.target.dataset.vol) {
+      const k = e.target.dataset.vol,
+        v = +e.target.value;
+      e.target.style.setProperty('--p', 100 * v + '%');
+      R.vols = Object.fromEntries(R.pis.map(p => [p.k, p.k === k ? v : vol(p.k)]));
+      Pistas.volumen(
+        R.pis.findIndex(p => p.k === k),
+        v,
+      );
+      return;
+    }
     if (e.target.id === 'linT') {
       arr = true;
       e.target.style.setProperty('--p', (100 * e.target.value) / +e.target.max + '%');
@@ -3270,6 +3474,7 @@
     }
   });
   document.addEventListener('change', async e => {
+    if (e.target.dataset.vol) return mueve(vol);
     if (e.target.id === 'linT') {
       arr = false;
       R.libre = false;
@@ -3447,6 +3652,7 @@
     difAudio,
     rejilla,
     compases,
+    mapa,
     tarjeta: tarjA,
     capo,
     instr: () => P.instr,
@@ -3455,7 +3661,8 @@
     puede,
     // el audio de la canción abierta
     audio: c => mia(c) && R.audio,
-    puedeSep: c => mia(c) && R.audio && !R.voz && puede(c),
+    puedeSep: c => mia(c) && R.audio && !Object.keys(c.pis || {}).some(k => k !== 'voz') && puede(c),
+    pistas: c => mia(c) && !!R.pis,
     separar: pideSeparar,
     donde: c => (mia(c) ? pos() - (P.ajuste || 0) : 0),
     toca: () => R.toca,

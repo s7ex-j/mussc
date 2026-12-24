@@ -1,7 +1,7 @@
 // Práctica individual: acordes con sus compases, melodía según el instrumento, o la partitura que avanza sola.
 const Practica = (() => {
   const el = document.querySelector('#practica');
-  const F = { src: 'guia', vel: 1, tab: 'acordes', hoja: null }; // lo que se recuerda entre canciones
+  const F = { src: 'guia', vel: 1, tab: 'acordes', hoja: null, parte: null, facil: true }; // lo que se recuerda entre canciones
   let U,
     c,
     o, // rejilla de pulsos y compases
@@ -47,10 +47,15 @@ const Practica = (() => {
       .map(e => ({ t: e.t, a: M.leer(e.x.c) }))
       .filter(e => e.a)
       .map(e => ({ t: e.t, a: M.mover(U.P.simple ? M.simple(e.a) : e.a, (c.semis || 0) + dx) }));
-  function voz() {
+  // Partes que hay para tocar: las pistas de la canción, o la melodía de una partitura subida
+  const partes = () => {
+    const l = Arreglo.partes(c, U.instr()).map(k => [k, Arreglo.nombre(k)]);
+    if (!c.mel?.length && c.par) l.unshift(['subida', 'Melodía de tu partitura']);
+    return l;
+  };
+  function oidas(k) {
     let n = [];
-    if (c.mel?.length) n = c.mel.map(([t, d, m]) => ({ t, d, m }));
-    else if (c.par) {
+    if (k === 'subida') {
       // de una partitura con acordes, la melodía es la nota de arriba
       for (const x of c.par.notas) {
         if (Partitura.mano(x)) continue;
@@ -58,22 +63,41 @@ const Practica = (() => {
         if (u && x.t - u.t < 0.03) u.m = Math.max(u.m, x.m);
         else n.push({ t: x.t, d: x.d, m: x.m });
       }
-    }
-    return n.map(x => ({ ...x, m: x.m + dm() }));
+    } else n = Arreglo.notas(c, k);
+    return n.map(x => ({ ...x, m: x.m + (k === 'subida' ? (c.semis || 0) + dx : U.difAudio(c) + dx) }));
   }
   // la canción en el tono de esta práctica
-  let cx;
+  let cx,
+    cp = 0, // capo
+    ev = [], // golpes de la parte elegida, ya acomodados al instrumento
+    rejas = null;
   function prepara() {
     cx = dx ? { ...c, semis: (c.semis || 0) + dx } : c;
     o = U.rejilla(c);
-    N = voz();
-    const ms = M.registro(
-      N.map(n => n.m),
-      U.instr(),
-    );
-    N.forEach((n, i) => (n.m = ms[i]));
+    cp = U.capo(c);
+    const ps = partes();
+    if (!ps.some(x => x[0] === vis.parte)) vis.parte = ps.some(x => x[0] === F.parte) ? F.parte : ps[0]?.[0];
+    rejas = Arreglo.rejas(o, U.fin(c), c.bpm);
+    ev = vis.parte
+      ? Arreglo.para(
+          oidas(vis.parte).map(n => ({ ...n, m: n.m - cp })),
+          U.instr(),
+          rejas,
+          F.facil,
+          vis.parte,
+        )
+      : [];
+    N = ev.flatMap((e, i) => {
+      const t = rejas.hora(e.b / 4),
+        d = rejas.hora((e.b + e.d) / 4) - t;
+      return e.ms.map((m, q) => ({ t, d, m, cu: e.cu?.[q], i }));
+    });
     pasos = [];
-    if (F.tab === 'melodia' || (F.tab === 'partitura' && vis.hoja === 'mel')) pasos = N.map(n => ({ t: n.t, d: n.d, ms: [n.m] }));
+    if (F.tab === 'melodia' || (F.tab === 'partitura' && vis.hoja === 'mel'))
+      for (const n of N) {
+        if (pasos[n.i]) pasos[n.i].ms.push(n.m + cp);
+        else pasos[n.i] = { t: n.t, d: n.d, ms: [n.m + cp] };
+      }
     else if (F.tab === 'partitura' && vis.hoja === 'par')
       for (const n of c.par.notas) {
         const u = pasos[pasos.length - 1];
@@ -131,18 +155,34 @@ const Practica = (() => {
         ['metro', 'Solo metrónomo'],
         ['nada', 'Nada'],
       ].filter(Boolean);
-    if (vis.hoja == null) vis.hoja = F.hoja === 'ac' ? 'ac' : c.par ? 'par' : c.mel?.length ? 'mel' : 'ac';
+    if (vis.hoja == null) vis.hoja = F.hoja === 'ac' ? 'ac' : c.par ? 'par' : partes().length ? 'mel' : 'ac';
     prepara();
     el.innerHTML = `<div class="pArr"><div><h2>${U.esc(c.titulo)}</h2><small>${I().n}${cp && F.tab === 'acordes' ? `, capo en traste ${cp}` : ''}, suena en ${U.nt(tono())}</small></div><span id="pTon"></span><div class="segm" role="group" aria-label="Qué practicar">${TABS.map(([i, n]) => `<button data-p="tab" data-k="${i}" aria-pressed="${F.tab === i}">${n}</button>`).join('')}</div>${U.pantalla()}${bi('x', 'Salir de la práctica', 'data-p="cerrar"')}</div><div id="pv" class="pv ${F.tab}"></div>
     <div class="pAba"><button class="f play" data-p="anda"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-p="atras"')}<input type="range" id="pLin" class="linea" min="0" max="${Math.max(1, U.fin(c)).toFixed(1)}" step="0.1" value="${t}" aria-label="Momento de la canción"><span id="pT"></span>
     <label class="mini"><span>Oír</span><select id="pSrc">${src.map(([v, n]) => `<option value="${v}" ${v === F.src ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="mini"><span>Velocidad</span><select id="pVel">${[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map(v => `<option value="${v}" ${v === F.vel ? 'selected' : ''}>${Math.round(v * 100)} %</option>`).join('')}</select></label>
-    ${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
+    ${U.pistas(c) ? '<button class="red" data-a="mezclador" aria-label="Mezclar las pistas" title="Mezclar las pistas">' + U.ic('git-compare') + '</button>' : ''}${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
     VISTA[F.tab]();
     bot();
     prog = -1;
     vis.b = null;
   }
   const falta = (tx, bot) => `<div class="nota gr"><p>${tx}</p>${bot || ''}</div>`;
+  // Qué parte se toca y cuán detallada
+  const eligeP = () => {
+    const l = partes();
+    return `${l.length > 1 ? `<label class="mini"><span>Tocar</span><select id="pPar" aria-label="Qué parte tocar">${l.map(([v, n]) => `<option value="${v}" ${v === vis.parte ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<button data-p="facil" aria-pressed="${F.facil}">Simple</button>`;
+  };
+  // Cambio de tono sugerido para que la parte salga cómoda en quena o zampoña
+  function sugiere() {
+    const bt = $('#pTon'),
+      cm = M.comodo(
+        N.map(n => ({ m: n.m - dx, d: n.d })),
+        U.instr(),
+      );
+    if (cm === dx && !dx) return;
+    const d = cm !== dx ? cm : 0;
+    bt.innerHTML += `<button data-p="tono" data-d="${d}">${d ? 'Más fácil en' : 'Volver a'} ${U.nt(M.moverTono(U.tonoGrupo(c), d))}</button>`;
+  }
   const VISTA = {
     acordes() {
       const T = U.tiempos(c);
@@ -160,20 +200,13 @@ const Practica = (() => {
       if (!N.length)
         return (v.innerHTML = falta(
           U.puedeSep(c)
-            ? 'Todavía no tengo la melodía de esta canción. La saco de la voz: primero la separo de los instrumentos.'
+            ? 'Todavía no tengo las notas de esta canción. Primero separo cada instrumento y luego escribo lo que toca cada uno.'
             : 'Esta canción no tiene melodía. Sale del audio, o de una partitura que subas.',
-          U.puedeSep(c) ? '<button class="f" data-p="sacaMel">Sacar la melodía</button>' : '',
+          U.puedeSep(c) ? '<button class="f" data-p="sacaMel">Separar los instrumentos</button>' : '',
         ));
-      const cm = M.comodo(
-          N.map(n => ({ m: n.m - dx, d: n.d })),
-          U.instr(),
-        ),
-        no = U.instr() === 'zampona' ? N.filter(n => !M.tubo(n.m)).length : 0;
-      const bt = $('#pTon');
-      if (cm !== dx || dx) {
-        const d = cm !== dx ? cm : 0;
-        bt.innerHTML = `<button data-p="tono" data-d="${d}">${d ? 'Más fácil en' : 'Volver a'} ${U.nt(M.moverTono(U.tonoGrupo(c), d))}</button>`;
-      }
+      const no = U.instr() === 'zampona' ? N.filter(n => !M.tubo(n.m)).length : 0;
+      $('#pTon').innerHTML = eligeP();
+      sugiere();
       v.innerHTML = `<div class="tiraM"><span>${
         {
           quena: 'Quena en Sol. El agujero de arriba es el del pulgar; + es la segunda octava, con más soplo.',
@@ -346,22 +379,6 @@ const Practica = (() => {
     vis.lo = Math.min(...ms) - 1;
     vis.hi = Math.max(...ms) + 1;
     if (vis.hi - vis.lo < 14) vis.hi = vis.lo + 14;
-    if (I().mi) digita();
-  }
-  // Cuerda y traste de cada nota, cerca de donde quedó la mano
-  function digita() {
-    let mano = 2;
-    for (const n of N) {
-      let mj = null;
-      I().mi.forEach((a, s) => {
-        const f = n.m - a;
-        if (f < 0 || f > 15) return;
-        const p = f ? Math.abs(f - mano) + f * 0.12 : 0.4;
-        if (!mj || p < mj.p) mj = { p, s, f };
-      });
-      n.cu = mj;
-      if (mj?.f) mano += (Math.max(1, mj.f) - mano) * 0.5;
-    }
   }
   const nom = m => M.nom(m + (I().tr || 0), M.usaBem(M.moverTono(tono(), I().tr || 0)), U.P.lat);
   const negra = m => [1, 3, 6, 8, 10].includes(m % 12);
@@ -369,15 +386,19 @@ const Practica = (() => {
     const g = vis.g,
       ins = U.instr(),
       tec = I().te,
-      baja = tec
-        ? Math.min(150, H * 0.34)
-        : ins === 'quena'
-          ? Math.min(200, H * (H < 330 ? 0.54 : 0.42))
-          : ins === 'zampona'
-            ? Math.min(130, H * 0.34)
-            : I().mi
-              ? Math.min(30 * I().mi.length, H * 0.42)
-              : 0,
+      poli = ev.some(e => e.ms.length > 2),
+      soloT = I().mi && poli && H < 420, // en pantallas bajas, la tablatura ocupa todo
+      baja = soloT
+        ? H - 62
+        : tec
+          ? Math.min(150, H * 0.34)
+          : ins === 'quena'
+            ? Math.min(200, H * (H < 330 ? 0.54 : 0.42))
+            : ins === 'zampona'
+              ? Math.min(130, H * 0.34)
+              : I().mi
+                ? Math.min(30 * I().mi.length, H * 0.42)
+                : 0,
       A0 = H - baja,
       alto = A0 - 34,
       V = Math.max(95, Math.min(190, W / 6.5)),
@@ -433,32 +454,39 @@ const Practica = (() => {
         g.fillRect(0, A0 + baja * (1 - (s + 0.5) / I().mi.length), W, 1);
       });
     // notas
-    let act = null,
-      sig = null;
+    const act = new Set(),
+      sig = new Set();
+    let ns = -1;
     g.textAlign = 'center';
     for (let i = 0; i < N.length; i++) {
       const n = N[i];
       if (n.t > z) break;
-      const ya = t >= n.t - 0.02 && t < Math.max(n.t + n.d, N[i + 1] ? Math.min(N[i + 1].t, n.t + n.d + 0.15) : 0);
-      if (ya) act = n;
-      else if (!sig && n.t > t) sig = n;
+      const ya = t >= n.t - 0.02 && t < n.t + n.d - 0.01;
+      if (ya) act.add(n.m);
+      else if (n.t > t && (ns < 0 || ns === n.i)) {
+        ns = n.i;
+        sig.add(n.m);
+      }
       if (n.t + n.d < a) continue;
       const x = X(n.t),
         w = Math.max(10, n.d * V - 3),
         pas = !ya && n.t < t,
-        col = ya ? '#ffe14d' : pas ? '#4a4f5a' : n === sig ? '#9dbbff' : '#c9cfd9';
-      red(x, Y(n.m) - hn / 2, w, hn, 7, col);
+        col = ya ? '#ffe14d' : pas ? '#4a4f5a' : n.i === ns && n.t > t ? '#9dbbff' : '#c9cfd9';
       const s = nom(n.m);
-      g.font = `700 ${hn > 26 ? 18 : 15}px Gabarito,sans-serif`;
       g.textBaseline = 'middle';
-      if (g.measureText(s).width + 6 < w) {
-        g.fillStyle = pas ? '#b9bec7' : '#16181d';
-        g.textAlign = 'left';
-        g.fillText(s, x + 6, Y(n.m) + 1);
-        g.textAlign = 'center';
-      } else {
-        g.fillStyle = col;
-        g.fillText(s, x + w / 2, Y(n.m) - hn / 2 - 9);
+      if (!soloT) {
+        red(x, Y(n.m) - hn / 2, w, hn, 7, col);
+        g.font = `700 ${hn > 26 ? 18 : 15}px Gabarito,sans-serif`;
+        g.textBaseline = 'middle';
+        if (g.measureText(s).width + 6 < w) {
+          g.fillStyle = pas ? '#b9bec7' : '#16181d';
+          g.textAlign = 'left';
+          g.fillText(s, x + 6, Y(n.m) + 1);
+          g.textAlign = 'center';
+        } else {
+          g.fillStyle = col;
+          g.fillText(s, x + w / 2, Y(n.m) - hn / 2 - 9);
+        }
       }
       const cx = x + 9;
       if (ins === 'quena') {
@@ -549,10 +577,10 @@ const Practica = (() => {
           an - 1,
           al - 1,
           [0, 0, 5, 5],
-          act?.m === m ? '#ffe14d' : ap ? '#b9e34d' : sig?.m === m ? '#9dbbff' : nn ? '#101114' : '#fff',
+          act.has(m) ? '#ffe14d' : ap ? '#b9e34d' : sig.has(m) ? '#9dbbff' : nn ? '#101114' : '#fff',
         );
-        if (act?.m === m || sig?.m === m || (!nn && m % 12 === 0)) {
-          g.fillStyle = nn && act?.m !== m && sig?.m !== m ? '#fff' : '#16181d';
+        if (act.has(m) || sig.has(m) || (!nn && m % 12 === 0)) {
+          g.fillStyle = nn && !act.has(m) && !sig.has(m) ? '#fff' : '#16181d';
           g.font = `700 ${Math.min(16, an * 0.6)}px Figtree,sans-serif`;
           g.textAlign = 'center';
           g.textBaseline = 'alphabetic';
@@ -574,11 +602,11 @@ const Practica = (() => {
   let xmlA = '';
   async function partitura() {
     const v = $('#pv'),
-      tr = I().tr || 0,
+      tr = (I().tr || 0) - (vis.hoja === 'mel' ? cp : 0),
       kk = M.moverTono(tono(), tr),
       op = [
         c.par && ['par', 'La que subiste'],
-        c.mel?.length && ['mel', 'Melodía con acordes'],
+        partes().length && ['mel', 'Notas'],
         U.tiempos(c).length && ['ac', 'Acordes y bajo'],
       ].filter(Boolean);
     vis.pas = null;
@@ -591,25 +619,38 @@ const Practica = (() => {
       vis.hoja = op[0][0];
       prepara();
     }
-    v.innerHTML = `<div class="tiraM">${op.length > 1 ? `<label class="mini"><span>Partitura</span><select id="pHoja">${op.map(([i, n]) => `<option value="${i}" ${i === vis.hoja ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="baja">${U.ic('download')}MusicXML</button>${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${op.length < 2 && !c.mel && U.puedeSep(c) ? '<button data-p="sacaMel">Sacar la melodía</button>' : ''}<span>${tr ? `Escrita para ${I().n.toLowerCase()}, en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    // una sola lista con todo lo que se puede leer
+    const ops = [
+        ...op.filter(x => x[0] === 'par'),
+        ...(op.some(x => x[0] === 'mel') ? partes() : []),
+        ...op.filter(x => x[0] === 'ac'),
+      ],
+      act = vis.hoja === 'mel' ? vis.parte : vis.hoja,
+      n = Arreglo.nombre(vis.parte);
+    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${vis.hoja === 'mel' ? `<button data-p="facil" aria-pressed="${F.facil}">Simple</button>` : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="baja">${U.ic('download')}MusicXML</button>${window.Equipo ? '' : `<button data-p="imprime">Imprimir o PDF</button>`}${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    if (vis.hoja === 'mel') sugiere();
     let hora;
     if (vis.hoja === 'par') {
       const b = !dm() && !tr && (await D.audio.dame(c.id + ':xml'));
       xmlA = b ? await b.text() : Partitura.deNotas(c, kk, dm() + tr);
       hora = n => (n * 60) / c.par.bpm;
     } else {
-      const ac = acordes().map(e => ({ t: e.t, a: { ...M.mover(e.a, tr), b: null } })),
-        md = N.map(n => n.m + tr).sort((a, b) => a - b)[N.length >> 1] || 72,
-        oc = 12 * Math.max(0, Math.ceil((67 - md) / 12)), // en el centro del pentagrama se lee mejor
+      const con = vis.hoja === 'mel',
         r = Partitura.deCancion({
           titulo: c.titulo,
           o,
           k: kk,
           bpm: c.bpm,
-          ac,
-          mel: vis.hoja === 'mel' ? N.map(n => ({ ...n, m: n.m + tr + oc })) : null,
-          pal: vis.hoja === 'mel' ? o.pal : [],
+          ac: acordes().map(e => ({ t: e.t, a: { ...M.mover(e.a, tr), b: null } })),
+          ev: con ? ev : null,
+          ins: con ? U.instr() : null,
+          tr: con ? I().tr || 0 : 0,
+          pal: con && /voz|lead/.test(vis.parte) ? o.pal : [],
+          marcas: U.mapa(c),
           fin: U.fin(c),
+          lat: U.P.lat,
+          parte: con ? vis.parte : null,
+          fila: innerWidth > 1000 ? 4 : innerWidth > 600 ? 3 : 2,
         });
       xmlA = r.xml;
       hora = r.hora;
@@ -629,8 +670,10 @@ const Practica = (() => {
         backend: 'svg',
         autoBeam: true,
         followCursor: false,
+        newSystemFromXML: true,
       });
-      await m.load(xmlA);
+      await m.load(xmlA.replace(/<direction placement="above"><direction-type><rehearsal>.*?<\/direction>/g, ''));
+      Object.assign(m.EngravingRules, { MinSkyBottomDistBetweenSystems: 5 });
       m.zoom = F.zoom || (innerWidth < 600 ? 0.7 : 0.95);
       vis.osmd = m;
       vis.hora = hora;
@@ -645,6 +688,7 @@ const Practica = (() => {
   function grafica() {
     const m = vis.osmd,
       pa = $('#pap');
+    pa.querySelectorAll('.marcaP').forEach(e => e.remove());
     m.render();
     const cu = m.cursor,
       l = [];
@@ -668,6 +712,16 @@ const Practica = (() => {
     cu.hide();
     vis.pas = l;
     vis.ts = l.map(p => p.t);
+    // nombre de cada parte, encima del compás donde empieza
+    for (const x of U.mapa(c)) {
+      const p = l.find(q => q.t >= x.t - 0.4);
+      if (!p) continue;
+      const e = document.createElement('b');
+      e.className = 'marcaP';
+      e.textContent = x.n;
+      e.style.cssText = `left:${Math.max(0, p.x - 14)}px;top:${p.y - 50}px`;
+      pa.firstChild.append(e);
+    }
     vis.ba = document.createElement('i');
     vis.ba.className = 'cursorP';
     pa.firstChild.style.position = 'relative';
@@ -901,6 +955,12 @@ const Practica = (() => {
       if (U.audio(c)) U.gira(c, dx);
       pinta();
     },
+    facil: () => {
+      F.facil = !F.facil;
+      vis = { hoja: vis.hoja, parte: vis.parte };
+      pinta();
+    },
+    imprime: () => print(),
     sacaMel: () => {
       const x = c;
       cerrar();
@@ -977,9 +1037,19 @@ const Practica = (() => {
       bot();
     }
     if (i === 'pHoja') {
-      vis.hoja = F.hoja = v;
+      if (v === 'par' || v === 'ac') vis.hoja = F.hoja = v;
+      else {
+        vis.hoja = F.hoja = 'mel';
+        vis.parte = F.parte = v;
+      }
       prepara();
       partitura();
+    }
+    if (i === 'pPar') {
+      vis.parte = F.parte = v;
+      const q = vis.parte;
+      vis = { hoja: vis.hoja, parte: q };
+      pinta();
     }
   });
   el.addEventListener('pointerdown', e => {

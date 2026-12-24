@@ -356,7 +356,7 @@ foto('6-telefono-atril');
 const ensaya = async (p, foto) => {
   const C = await p.evaluate(() => {
     const c = Object.values(D.S.mias).find(c => c.completa);
-    return { mel: c.mel?.length || 0, comp: c.det.compas, unos: c.det.unos.length };
+    return { mel: (c.pis?.voz?.length || 0) / 3, comp: c.det.compas, unos: c.det.unos.length };
   });
   await p.evaluate(() => {
     document.querySelector('#atril').hidden || document.querySelector('[data-a=salir]').click();
@@ -379,12 +379,35 @@ const ensaya = async (p, foto) => {
   await p.evaluate(() => {
     document.querySelector('#atril').hidden || document.querySelector('[data-a=salir]').click();
   });
-  await p.evaluate(() => document.querySelector('[data-a=mezcla][data-k=sin]').click());
-  await p.waitForFunction(() => /Sin voz/.test(document.querySelector('#aviso').textContent), null, { timeout: 60000 });
+  // seis pistas y las notas de cada instrumento
+  const t0 = Date.now();
+  await p.evaluate(() => document.querySelector('[data-a=separar]').click());
+  await p.waitForFunction(
+    () => /mueve cada pista|no se pudo|No se pudo/i.test(document.querySelector('#aviso').textContent),
+    null,
+    {
+      timeout: 900000,
+    },
+  );
+  const S = await p.evaluate(() => {
+    const c = Object.values(D.S.mias).find(c => c.completa);
+    return {
+      av: document.querySelector('#aviso').textContent,
+      pis: Object.keys(c.pis || {}),
+      hay: document.querySelectorAll('.mzc input').length,
+    };
+  });
+  const seg = Math.round((Date.now() - t0) / 1000);
+  await foto('pistas');
+  if (!S.hay || S.pis.length < 2) throw new Error(JSON.stringify(S));
+  await p.evaluate(() => document.querySelector('[data-a=premez][data-k=sinvoz]').click());
+  await p.waitForTimeout(500);
   if (t < 1 || C.comp !== 4 || C.mel < 8) throw new Error(JSON.stringify({ t, ...C }));
-  return `${C.mel} notas, ${C.unos} compases de ${C.comp}, y suena sin voz`;
+  return `${C.mel} notas de voz, ${C.unos} compases de ${C.comp}; ${S.hay} pistas en ${seg} s, notas de ${S.pis.join(', ')}`;
 };
-await intenta('práctica, melodía, partitura y sin voz en el teléfono', () => ensaya(T, async n => foto('8-telefono-' + n)));
+await intenta('práctica, melodía, partitura e instrumentos separados en el teléfono', () =>
+  ensaya(T, async n => foto('8-telefono-' + n)),
+);
 
 // ---- sin conexión
 await intenta('abre sin internet lo ya guardado', async () => {

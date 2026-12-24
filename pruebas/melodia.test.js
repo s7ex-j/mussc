@@ -1,10 +1,10 @@
 const test = require('node:test'),
   assert = require('node:assert'),
-  fs = require('node:fs'),
   { melodia, SR } = require('../js/motor.js'),
   M = require('../js/musica.js');
 globalThis.M = M;
-const Partitura = new Function(fs.readFileSync(__dirname + '/../js/partitura.js', 'utf8') + ';return Partitura')();
+const Arreglo = (globalThis.Arreglo = require('../js/arreglo.js')),
+  Partitura = require('../js/partitura.js');
 
 // Una voz sintética con vibrato: arpegio, nota repetida y silencio
 const NOTAS = [
@@ -53,27 +53,58 @@ test('digitación de quena y tubos de zampoña', () => {
     -1,
   );
 });
+const o = { t: Array.from({ length: 14 }, (_, i) => 1 + i * 0.5), unos: [0, 4, 6, 10], comp: 4 },
+  suma = x => [...x.matchAll(/<duration>(\d+)</g)].reduce((s, q) => s + +q[1], 0);
 test('la partitura respeta un compás cortado y sabe a qué hora suena cada pulso', () => {
-  const t = Array.from({ length: 14 }, (_, i) => 1 + i * 0.5),
+  const R = Arreglo.rejas(o, 6, 120),
+    ns = [
+      { t: 1, d: 0.5, m: 72 },
+      { t: 3, d: 1, m: 74 },
+      { t: 4, d: 2, m: 76 },
+    ],
     { xml, hora } = Partitura.deCancion({
       titulo: 'Prueba',
-      o: { t, unos: [0, 4, 6, 10], comp: 4 },
+      o,
       k: { r: 0, m: false },
       bpm: 120,
       ac: [{ t: 1, a: M.leer('C') }],
-      mel: [
-        { t: 1, d: 0.5, m: 72 },
-        { t: 3, d: 1, m: 74 },
-        { t: 4, d: 2, m: 76 },
-      ],
+      ev: Arreglo.para(ns, 'flauta', R),
+      ins: 'flauta',
       fin: 6,
     });
   assert.equal(xml.match(/<measure /g).length, 3);
   assert.match(xml, /<measure number="2"><attributes><time><beats>2</);
   assert.match(xml, /<measure number="3"><attributes><time><beats>4</);
   assert.equal(hora(6), 4);
-  for (const m of xml.split('<measure ').slice(1)) {
-    const d = [...m.matchAll(/<duration>(\d+)</g)].reduce((s, x) => s + +x[1], 0);
-    assert.ok(d === 16 || d === 8, String(d));
-  }
+  for (const m of xml.split('<measure ').slice(1)) assert.ok([8, 16].includes(suma(m)), String(suma(m)));
+});
+test('la guitarra sale tocable: una nota por cuerda, en su tablatura', () => {
+  // un Em rasgueado, con una nota de más que no cabe en la mano
+  const R = Arreglo.rejas(o, 6, 120),
+    ns = [40, 47, 52, 55, 59, 64, 79].map(m => ({ t: 1, d: 1, m })),
+    ev = Arreglo.para(ns, 'guitarra', R);
+  assert.equal(ev.length, 1);
+  assert.equal(new Set(ev[0].cu.map(x => x.s)).size, ev[0].cu.length);
+  assert.ok(ev[0].cu.length >= 5);
+  ev[0].cu.forEach((x, i) => assert.equal(M.INSTR.guitarra.mi[x.s] + x.f, ev[0].ms[i]));
+  const { xml } = Partitura.deCancion({ titulo: 'x', o, k: { r: 4, m: true }, bpm: 120, ev, ins: 'guitarra', fin: 6 });
+  assert.match(xml, /<sign>TAB<\/sign>/);
+  assert.match(xml, /<staff-lines>6</);
+  assert.match(xml, /<string>6<\/string><fret>0</);
+});
+test('limpia armónicos y deja el bajo a una sola voz', () => {
+  const b = Arreglo.depura(
+    [
+      [0, 1, 33, 0.8],
+      [0.02, 0.9, 45, 0.5],
+      [1, 0.5, 38, 0.7],
+      [1, 0.04, 60, 0.9],
+    ],
+    'bajo',
+  );
+  assert.deepEqual(
+    b.map(n => n.m),
+    [33, 38],
+  );
+  assert.deepEqual(Arreglo.abre(Arreglo.cierra(b)), b);
 });

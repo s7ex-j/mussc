@@ -195,6 +195,97 @@ final class Oido {
         }
     }
 
+    // ---- separación por instrumento (HTDemucs de 6 pistas), lo mismo que «seis» en js/oido.js.
+    // Entra estéreo intercalado a 44,1 kHz; salen seis pistas mono a 32 kHz y cuánto suena cada una, en decibeles
+    double[] seis(File modelo, Pista x, File[] sale, Aviso av) throws Exception {
+        final int N = 4096, H = 1024, F = 2048, TR = 336, SEG = 343980, PASO = (int) Math.round(SEG * 0.9), T = SEG - PASO, LP = 1536 + TR * H, n = x.n / 2;
+        Fourier f = new Fourier(N);
+        float[] win = new float[N], re = new float[N], im = new float[N];
+        for (int i = 0; i < N; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+        double m = 0, v = 0;
+        for (int i = 0; i < n; i++) m += (x.lee(2 * i) + x.lee(2 * i + 1)) / 2;
+        m /= n;
+        for (int i = 0; i < n; i++) { double d = (x.lee(2 * i) + x.lee(2 * i + 1)) / 2 - m; v += d * d; }
+        final double sd = v > 0 ? Math.sqrt(v / n) : 1;
+        int nv = Math.max(1, (n - T + PASO - 1) / PASO);
+        double[] ene = new double[6];
+        float[][] cola = new float[6][T], seg = new float[6][SEG];
+        Muestreo[] o = new Muestreo[6];
+        try (OrtSession s = abre(modelo)) {
+            for (int p = 0; p < 6; p++) o[p] = new Muestreo(sale[p], 44100, 32000);
+            for (int q = 0; q < nv; q++) {
+                int a = q * PASO;
+                FloatBuffer mix = directo(2 * SEG), cac = directo(4 * F * TR);
+                for (int i = 0; i < SEG; i++) {
+                    boolean d = a + i < n;
+                    mix.put(i, d ? (float) ((x.lee(2 * (a + i)) - m) / sd) : 0);
+                    mix.put(SEG + i, d ? (float) ((x.lee(2 * (a + i) + 1) - m) / sd) : 0);
+                }
+                for (int t = 0; t < TR; t++) {
+                    for (int i = 0; i < N; i++) {
+                        // relleno en espejo a los dos lados, como en el modelo original
+                        int j = (t + 2) * H + i - 2048;
+                        j = (j < 0 ? -j : j >= LP + 1536 ? 2 * (LP + 1535) - j : j) - 1536;
+                        j = j < 0 ? -j : j >= SEG ? 2 * (SEG - 1) - j : j;
+                        re[i] = mix.get(j) * win[i];
+                        im[i] = mix.get(SEG + j) * win[i];
+                    }
+                    f.va(re, im);
+                    for (int k = 0; k < F; k++) {
+                        int j = (N - k) & (N - 1);
+                        cac.put(k * TR + t, (re[k] + re[j]) / 128);
+                        cac.put((F + k) * TR + t, (im[k] - im[j]) / 128);
+                        cac.put((2 * F + k) * TR + t, (im[k] + im[j]) / 128);
+                        cac.put((3 * F + k) * TR + t, (re[j] - re[k]) / 128);
+                    }
+                }
+                try (OnnxTensor e1 = OnnxTensor.createTensor(env, mix, new long[] {1, 2, SEG}); OnnxTensor e2 = OnnxTensor.createTensor(env, cac, new long[] {1, 4, F, TR}); OrtSession.Result r = s.run(Map.of("mix", e1, "cac", e2))) {
+                    FloatBuffer S = ((OnnxTensor) r.get("spec").get()).getFloatBuffer(), O = ((OnnxTensor) r.get("wave").get()).getFloatBuffer();
+                    for (int p = 0; p < 6; p++) for (int i = 0; i < SEG; i++) seg[p][i] = (O.get(p * 2 * SEG + i) + O.get((p * 2 + 1) * SEG + i)) / 2;
+                    // inversa: dos pistas mono por transformada
+                    for (int p = 0; p < 6; p += 2) {
+                        int b0 = p * 4 * F * TR, b1 = (p + 1) * 4 * F * TR;
+                        for (int t = 0; t < TR; t++) {
+                            re[F] = im[F] = 0;
+                            for (int k = 0; k < F; k++) {
+                                int z = k * TR + t, f1 = F * TR, f2 = 2 * f1, f3 = 3 * f1;
+                                float ar = (S.get(b0 + z) + S.get(b0 + f2 + z)) / 2, ai = k == 0 ? 0 : (S.get(b0 + f1 + z) + S.get(b0 + f3 + z)) / 2;
+                                float br = (S.get(b1 + z) + S.get(b1 + f2 + z)) / 2, bi = k == 0 ? 0 : (S.get(b1 + f1 + z) + S.get(b1 + f3 + z)) / 2;
+                                re[k] = ar - bi;
+                                im[k] = -(ai + br);
+                                if (k > 0) {
+                                    re[N - k] = ar + bi;
+                                    im[N - k] = -(-ai + br);
+                                }
+                            }
+                            f.va(re, im);
+                            int d = (t + 2) * H - 3584;
+                            for (int i = Math.max(0, -d); i < N && d + i < SEG; i++) {
+                                float g = win[i] / 96;
+                                seg[p][d + i] += re[i] * g;
+                                seg[p + 1][d + i] -= im[i] * g;
+                            }
+                        }
+                    }
+                }
+                boolean ult = q == nv - 1;
+                for (int p = 0; p < 6; p++) {
+                    for (int i = 0; i < (ult ? SEG : PASO) && a + i < n; i++) {
+                        float y = seg[p][i];
+                        if (i < T && q > 0) y = (y * (i + 1) + cola[p][i] * (T - i)) / (T + 1);
+                        y *= (float) sd;
+                        ene[p] += y * y;
+                        o[p].pon(y);
+                    }
+                    if (!ult) System.arraycopy(seg[p], PASO, cola[p], 0, T);
+                }
+                av.va("seis", (q + 1) / (double) nv);
+            }
+        } finally { for (Muestreo w : o) if (w != null) w.close(); }
+        for (int p = 0; p < 6; p++) ene[p] = 10 * Math.log10(ene[p] / (sd * sd * n) + 1e-12);
+        return ene;
+    }
+
     /** Baja la frecuencia de muestreo mientras escribe, con un filtro de 48 cruces. */
     static final class Muestreo implements AutoCloseable {
         final java.io.BufferedOutputStream o;
@@ -429,6 +520,14 @@ final class Oido {
 
     /** Prueba en computadora: carpeta de modelos, audio estéreo 44,1 kHz s16, audio mono 16 kHz s16, carpeta de salida. */
     public static void main(String[] a) throws Exception {
+        if (a[0].equals("seis")) {
+            File[] o = new File[6];
+            for (int i = 0; i < 6; i++) o[i] = new File(a[3], "p" + i + ".s16");
+            long t0 = System.nanoTime();
+            double[] db = new Oido(Runtime.getRuntime().availableProcessors(), true).seis(new File(a[1]), new Pista(new File(a[2])), o, (f, p) -> {});
+            System.out.printf(Locale.ROOT, "%.1f s %s%n", (System.nanoTime() - t0) / 1e9, Arrays.toString(db));
+            return;
+        }
         Oido o = new Oido(Runtime.getRuntime().availableProcessors(), true);
         File m = new File(a[0]), s = new File(a[3]);
         long t = System.nanoTime();

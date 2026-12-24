@@ -2543,3 +2543,120 @@ button.lin {
 .hojaP {
   overflow-x: hidden;
 }
+
+#pTon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-p="facil"][aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--osc);
+}
+@media print {
+  body > *:not(#practica) {
+    display: none !important;
+  }
+  .pArr,
+  .pAba,
+  .tiraM,
+  .cursorP {
+    display: none !important;
+  }
+  #practica,
+  .pv,
+  .pap {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0;
+    background: #fff;
+  }
+}
+
+.pArr small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1000px) {
+  #pTon .mini > span {
+    display: none;
+  }
+  #pTon select {
+    max-width: 128px;
+  }
+  .tiraM {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tiraM > * {
+    flex: none;
+  }
+}
+@media (orientation: portrait) {
+  #pTon {
+    order: 6;
+  }
+}
+
+.marcaP {
+  position: absolute;
+  font:
+    700 14px/1.2 Figtree,
+    sans-serif;
+  color: #c8102e;
+  background: #fff;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+/* ---- mezclador de pistas */
+.mzc {
+  display: grid;
+  gap: 4px;
+}
+.mzc > div {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.mzc button {
+  justify-content: start;
+  text-align: left;
+  padding-inline: 12px;
+  min-height: 42px;
+}
+.mzc button[aria-pressed="false"] {
+  background: none;
+  color: var(--sua);
+  text-decoration: line-through;
+}
+.mzp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.mzp button {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+.mzp button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--osc);
+}
+.mz .sua {
+  margin-top: 10px;
+}
+.mzc button,
+.mzc button[aria-pressed="true"] {
+  background: var(--s2);
+  color: var(--ink);
+}
+.mzc button[aria-pressed="false"] {
+  background: none;
+  color: var(--sua);
+}

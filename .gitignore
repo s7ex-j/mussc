@@ -1,7 +1,8 @@
-_site/
-node_modules/
-android/.gradle/
-android/**/build/
-*.p12
 *.apk
+*.p12
 .env
+__pycache__/
+_site/
+android/**/build/
+android/.gradle/
+node_modules/

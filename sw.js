@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v13';
+const V = 'sala-v15';
 const BASE = [
   './',
   'css/app.css',
@@ -10,9 +10,22 @@ const BASE = [
   'img/icono.svg',
   'img/icono-192.png',
   'manifest.webmanifest',
-  ...['musica', 'motor', 'datos', 'audio', 'letra', 'arma', 'oido', 'video', 'partitura', 'practica', 'app'].map(
-    n => `js/${n}.js`,
-  ),
+  ...[
+    'musica',
+    'motor',
+    'datos',
+    'audio',
+    'letra',
+    'arma',
+    'oido',
+    'video',
+    'arreglo',
+    'partitura',
+    'pistas',
+    'nube',
+    'practica',
+    'app',
+  ].map(n => `js/${n}.js`),
 ];
 self.addEventListener('install', e =>
   e.waitUntil(

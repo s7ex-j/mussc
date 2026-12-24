@@ -141,6 +141,135 @@ export async function separar(ort, ses, [L, R], avisa = () => {}) {
   return { voz, aco };
 }
 
+// ---- separación por instrumento (HTDemucs de 6 pistas, Meta, MIT). Entra estéreo a 44,1 kHz; salen pistas mono de 16 bits.
+// La transformada va aquí y no dentro del modelo: así pesa 59 MB en vez de 143
+export const PISTAS = ['bateria', 'bajo', 'otros', 'voz', 'guitarra', 'piano'];
+export async function seis(ort, ses, [L, R], avisa = () => {}) {
+  const N = 4096,
+    H = 1024,
+    F = 2048,
+    TR = 336,
+    SEG = 343980,
+    PASO = Math.round(SEG * 0.9),
+    n = L.length,
+    f = fft(N),
+    win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)),
+    re = new Float32Array(N),
+    im = new Float32Array(N),
+    // relleno en espejo a los dos lados, como en el modelo original
+    LP = 1536 + TR * H,
+    esp = i => {
+      let j = i - 2048;
+      j = j < 0 ? -j : j >= LP + 1536 ? 2 * (LP + 1535) - j : j;
+      j -= 1536;
+      return j < 0 ? -j : j >= SEG ? 2 * (SEG - 1) - j : j;
+    },
+    sale = PISTAS.map(() => new Int16Array(n)),
+    ene = new Float64Array(6);
+  let m = 0,
+    v = 0;
+  for (let i = 0; i < n; i++) m += (L[i] + R[i]) / 2;
+  m /= n;
+  for (let i = 0; i < n; i++) v += ((L[i] + R[i]) / 2 - m) ** 2;
+  const sd = Math.sqrt(v / n) || 1,
+    nv = Math.max(1, Math.ceil((n - (SEG - PASO)) / PASO));
+  let cola = PISTAS.map(() => new Float32Array(SEG - PASO));
+  for (let q = 0; q < nv; q++) {
+    const a = q * PASO,
+      mix = new Float32Array(2 * SEG),
+      cac = new Float32Array(4 * F * TR);
+    for (let i = 0; i < SEG && a + i < n; i++) {
+      mix[i] = (L[a + i] - m) / sd;
+      mix[SEG + i] = (R[a + i] - m) / sd;
+    }
+    for (let t = 0; t < TR; t++) {
+      for (let i = 0; i < N; i++) {
+        const j = esp((t + 2) * H + i);
+        re[i] = mix[j] * win[i];
+        im[i] = mix[SEG + j] * win[i];
+      }
+      f(re, im);
+      for (let k = 0; k < F; k++) {
+        const j = (N - k) & (N - 1);
+        cac[k * TR + t] = (re[k] + re[j]) / 128;
+        cac[(F + k) * TR + t] = (im[k] - im[j]) / 128;
+        cac[(2 * F + k) * TR + t] = (im[k] + im[j]) / 128;
+        cac[(3 * F + k) * TR + t] = (re[j] - re[k]) / 128;
+      }
+    }
+    const o = await ses.run({
+        mix: new ort.Tensor('float32', mix, [1, 2, SEG]),
+        cac: new ort.Tensor('float32', cac, [1, 4, F, TR]),
+      }),
+      S = o.spec.data,
+      O = o.wave.data,
+      seg = PISTAS.map((_, p) => {
+        const y = new Float32Array(SEG);
+        for (let i = 0; i < SEG; i++) y[i] = (O[p * 2 * SEG + i] + O[(p * 2 + 1) * SEG + i]) / 2;
+        return y;
+      });
+    // inversa: dos pistas mono por transformada
+    for (let p = 0; p < 6; p += 2) {
+      const b0 = p * 4 * F * TR,
+        b1 = (p + 1) * 4 * F * TR;
+      for (let t = 0; t < TR; t++) {
+        re[F] = im[F] = 0;
+        for (let k = 0; k < F; k++) {
+          const c = (b, d) => (S[b + (d * F + k) * TR + t] + S[b + ((d + 2) * F + k) * TR + t]) / 2,
+            ar = c(b0, 0),
+            ai = k ? c(b0, 1) : 0,
+            br = c(b1, 0),
+            bi = k ? c(b1, 1) : 0;
+          // conjugado para usar la transformada directa como inversa
+          re[k] = ar - bi;
+          im[k] = -(ai + br);
+          if (k) {
+            re[N - k] = ar + bi;
+            im[N - k] = -(-ai + br);
+          }
+        }
+        f(re, im);
+        const d = (t + 2) * H - 3584;
+        for (let i = 0; i < N; i++) {
+          const j = d + i;
+          if (j < 0 || j >= SEG) continue;
+          const g = win[i] / (64 * 1.5);
+          seg[p][j] += re[i] * g;
+          seg[p + 1][j] -= im[i] * g;
+        }
+      }
+    }
+    if (q === 0) {
+      // si el resultado no se parece a la mezcla, este equipo no calcula bien el modelo
+      let d = 0,
+        e = 0;
+      for (let i = 0; i < SEG; i += 7) {
+        const x = (mix[i] + mix[SEG + i]) / 2;
+        d += (seg.reduce((s, y) => s + y[i], 0) - x) ** 2;
+        e += x * x;
+      }
+      if (!(d < 0.25 * e) && e > 1) throw new Error('calculo');
+    }
+    const ult = q === nv - 1,
+      T = SEG - PASO;
+    for (let p = 0; p < 6; p++) {
+      const y = seg[p],
+        z = sale[p];
+      for (let i = 0; i < (ult ? SEG : PASO) && a + i < n; i++) {
+        let x = y[i];
+        if (i < T && q) x = (x * (i + 1) + cola[p][i] * (T - i)) / (T + 1);
+        x *= sd;
+        ene[p] += x * x;
+        z[a + i] = Math.max(-32768, Math.min(32767, Math.round(x * 32767)));
+      }
+      if (!ult) cola[p] = y.slice(PASO);
+    }
+    avisa((q + 1) / nv);
+  }
+  // cuánto suena cada una respecto de la mezcla, en decibeles
+  return { pistas: sale, db: [...ene].map(e => 10 * Math.log10(e / (sd * sd * n) + 1e-12)) };
+}
+
 // ---- pulsos y comienzo de cada compás (Beat This!, CPJKU, MIT). Entra mono a 22,05 kHz; sale qué tan probable es
 // un pulso (b) y un «uno» (d) cada 20 ms
 // [de, a]: qué parte de la canción hace este trabajador, para repartirla entre varios
@@ -214,6 +343,112 @@ export async function pulsos(ort, ses, x, avisa = () => {}, [de, a_] = [0, 1]) {
     avisa((q1 - q) / (q1 - q0));
   }
   return { b, d };
+}
+
+// ---- notas de una pista (Basic Pitch, Spotify, Apache-2.0). Entra mono a 22,05 kHz; salen [inicio, duración, midi, fuerza]
+export async function notas(ort, ses, x, { min = 21, max = 108, avisa = () => {} } = {}) {
+  const N = 43844,
+    HOP = 36164,
+    FR = 256 / 22050,
+    F = 142, // cuadros útiles por ventana
+    nv = Math.ceil((x.length + 3840) / HOP),
+    T = nv * F,
+    fr = new Float32Array(T * 88),
+    on = new Float32Array(T * 88),
+    hora = q => (Math.floor(q / F) * HOP) / 22050 + (q % F) * FR,
+    LOTE = 8;
+  let pico = 0;
+  for (const v of x) pico = Math.max(pico, Math.abs(v));
+  if (pico < 1e-3) return [];
+  const g = 0.9 / pico;
+  for (let v = 0; v < nv; v += LOTE) {
+    const n = Math.min(LOTE, nv - v),
+      e = new Float32Array(n * N);
+    for (let j = 0; j < n; j++) for (let i = 0, a = (v + j) * HOP - 3840; i < N; i++) e[j * N + i] = (x[a + i] || 0) * g;
+    const r = await ses.run({ 'serving_default_input_2:0': new ort.Tensor('float32', e, [n, N, 1]) }),
+      A = r['StatefulPartitionedCall:1'].data,
+      B = r['StatefulPartitionedCall:2'].data;
+    for (let j = 0; j < n; j++) {
+      fr.set(A.subarray((j * 172 + 15) * 88, (j * 172 + 15 + F) * 88), (v + j) * F * 88);
+      on.set(B.subarray((j * 172 + 15) * 88, (j * 172 + 15 + F) * 88), (v + j) * F * 88);
+    }
+    avisa(Math.min(1, (v + n) / nv));
+  }
+  const p0 = min - 21,
+    p1 = max - 21;
+  for (let t = 0; t < T; t++)
+    for (let p = 0; p < 88; p++)
+      if (p < p0 || p > p1) {
+        fr[t * 88 + p] = 0;
+        on[t * 88 + p] = 0;
+      }
+  // también empieza una nota donde la energía sube de golpe
+  let mo = 0,
+    md = 0;
+  const df = new Float32Array(T * 88);
+  for (let t = 2; t < T; t++)
+    for (let p = p0; p <= p1; p++) {
+      const i = t * 88 + p,
+        d = Math.min(fr[i] - fr[i - 88], fr[i] - fr[i - 176]);
+      if (d > 0) df[i] = d;
+      if (d > md) md = d;
+      if (on[i] > mo) mo = on[i];
+    }
+  for (let i = 0; i < on.length; i++) on[i] = Math.max(on[i], (mo * df[i]) / (md || 1));
+  const UI = 0.5,
+    UF = 0.3,
+    TOL = 11,
+    MIN = 9,
+    e = fr.slice(),
+    o = [],
+    pon = (a, b, p) => {
+      let s = 0;
+      for (let t = a; t < b; t++) s += fr[t * 88 + p];
+      const h = hora(a);
+      o.push([h, hora(b) - h, p + 21, s / (b - a)]);
+    },
+    limpia = (t, p) => {
+      e[t * 88 + p] = 0;
+      if (p < 87) e[t * 88 + p + 1] = 0;
+      if (p) e[t * 88 + p - 1] = 0;
+    };
+  for (let t = T - 2; t > 0; t--)
+    for (let p = p1; p >= p0; p--) {
+      const i = t * 88 + p;
+      if (on[i] < UI || on[i] <= on[i - 88] || on[i] <= on[i + 88]) continue;
+      let z = t + 1,
+        k = 0;
+      for (; z < T - 1 && k < TOL; z++) e[z * 88 + p] < UF ? k++ : (k = 0);
+      z -= k;
+      if (z - t <= MIN) continue;
+      for (let q = t; q < z; q++) limpia(q, p);
+      pon(t, z, p);
+    }
+  // lo que quedó sonando sin comienzo claro
+  const cola = [];
+  for (let i = 0; i < e.length; i++) if (e[i] > UF) cola.push(i);
+  cola.sort((a, b) => fr[b] - fr[a]);
+  for (const i of cola) {
+    if (e[i] <= UF) continue;
+    const m = Math.floor(i / 88),
+      p = i % 88;
+    let a = m - 1,
+      z = m + 1,
+      k = 0;
+    for (; z < T - 1 && k < TOL; z++) {
+      e[z * 88 + p] < UF ? k++ : (k = 0);
+      limpia(z, p);
+    }
+    z -= k + 1;
+    for (k = 0; a > 0 && k < TOL; a--) {
+      e[a * 88 + p] < UF ? k++ : (k = 0);
+      limpia(a, p);
+    }
+    a += k + 1;
+    limpia(m, p);
+    if (z - a > MIN) pon(a, z, p);
+  }
+  return o.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
 }
 
 // ---- letra
@@ -381,6 +616,8 @@ const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 // Tamaños conocidos: el que anuncia el servidor puede ser el del archivo comprimido
 const PESO = {
   'pulsos.onnx': 10498981,
+  'notas.onnx': 230444,
+  'seis.onnx': 59075944,
   'voz.onnx': 19681017,
   'acompanamiento.onnx': 19681024,
   'joiner.int8.onnx': 6355277,
@@ -424,8 +661,8 @@ async function baja(u, avisa) {
   await guarda;
   return o.buffer;
 }
-async function motor(hilos) {
-  const ort = await import(CDN + 'ort.wasm.min.mjs');
+async function motor(hilos, gpu) {
+  const ort = await import(CDN + (gpu ? 'ort.webgpu.min.mjs' : 'ort.wasm.min.mjs'));
   ort.env.wasm.wasmPaths = CDN;
   ort.env.wasm.numThreads = hilos
     ? hilos
@@ -434,15 +671,30 @@ async function motor(hilos) {
       : 1;
   return ort;
 }
-async function atiende({ op, chs, x, voz, parte }) {
+async function atiende({ op, chs, x, voz, parte, rango, gpu }) {
   if (op === 'baja') return postMessage({ ok: !!(await baja(new URL('../modelos/pulsos.onnx', import.meta.url).href)) });
   const di = (fase, p, mb) => postMessage({ avance: { fase, p, mb } }),
-    ort = await motor(op === 'pulsos' ? 1 : 0),
+    ort = await motor(op === 'pulsos' || op === 'notas' ? 1 : 0, gpu),
     abre = b => ort.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   if (op === 'pulsos') {
     const s = await abre(await baja(new URL('../modelos/pulsos.onnx', import.meta.url).href, (n, t) => di('bajaP', n / t))),
       r = await pulsos(ort, s, x, p => di('pulsos', p), parte);
     return postMessage({ ok: r }, [r.b.buffer, r.d.buffer]);
+  }
+  if (op === 'notas') {
+    const s = await abre(await baja(new URL('../modelos/notas.onnx', import.meta.url).href));
+    return postMessage({ ok: await notas(ort, s, x, { ...rango, avisa: p => di('notas', p) }) });
+  }
+  if (op === 'seis') {
+    const b = await baja(new URL('../modelos/seis.onnx', import.meta.url).href, (n, t) =>
+        di('modelo', n / t, Math.round(t / 1e6)),
+      ),
+      s = gpu ? await ort.InferenceSession.create(b, { executionProviders: ['webgpu'] }) : await abre(b),
+      r = await seis(ort, s, chs, p => di('seis', p));
+    return postMessage(
+      { ok: r },
+      r.pistas.map(y => y.buffer),
+    );
   }
   if (op === 'separar') {
     const ses = {};
