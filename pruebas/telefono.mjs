@@ -125,7 +125,10 @@ const args = ['--autoplay-policy=no-user-gesture-required', '--disable-features=
 const abre = async () => {
   const b = await chromium.launch({ args }),
     p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-  p.on('console', m => m.type() === 'error' && console.log('       consola:', m.text().slice(0, 300)));
+  p.on(
+    'console',
+    m => m.type() === 'error' && !/WebSocket/.test(m.text()) && console.log('       consola:', m.text().slice(0, 300)),
+  );
   p.on(
     'requestfailed',
     r => /onnx|ort|tokens|oido/.test(r.url()) && console.log('       no bajó:', r.url().slice(0, 140), r.failure()?.errorText),
@@ -382,13 +385,23 @@ const ensaya = async (p, foto) => {
   // seis pistas y las notas de cada instrumento
   const t0 = Date.now();
   await p.evaluate(() => document.querySelector('[data-a=separar]').click());
-  await p.waitForFunction(
-    () => /mueve cada pista|no se pudo|No se pudo/i.test(document.querySelector('#aviso').textContent),
-    null,
-    {
-      timeout: 900000,
-    },
-  );
+  await p.waitForSelector('dialog button[value=si]', { timeout: 20000 });
+  await p.evaluate(() => document.querySelector('dialog button[value=si]').click());
+  const mira = setInterval(async () => {
+    const t = await p
+      .evaluate(() => document.querySelector('#foT')?.textContent || document.querySelector('#aviso').textContent)
+      .catch(() => '');
+    console.log('       ', Math.round((Date.now() - t0) / 1000) + ' s', t);
+  }, 15000);
+  try {
+    await p.waitForFunction(
+      () => /mueve cada pista|no se pud|memoria|Se cort/i.test(document.querySelector('#aviso').textContent),
+      null,
+      { timeout: 600000 },
+    );
+  } finally {
+    clearInterval(mira);
+  }
   const S = await p.evaluate(() => {
     const c = Object.values(D.S.mias).find(c => c.completa);
     return {
