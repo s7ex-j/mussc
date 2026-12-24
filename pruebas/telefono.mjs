@@ -375,7 +375,12 @@ const ensaya = async (p, foto) => {
   await p.waitForTimeout(1200);
   await foto('melodia');
   await p.evaluate(() => document.querySelector('[data-p=tab][data-k=partitura]').click());
-  await p.waitForFunction(() => Practica._e().pas?.length > 10, null, { timeout: 60000 });
+  const dibujada = async () => {
+    const t = Date.now();
+    await p.waitForFunction(() => document.querySelectorAll('#pv svg path').length > 200, null, { timeout: 90000 });
+    return ((Date.now() - t) / 1000).toFixed(1) + ' s';
+  };
+  const d1 = await dibujada();
   await p.waitForTimeout(800);
   await foto('partitura');
   await p.evaluate(() => document.querySelector('[data-p=cerrar]').click());
@@ -414,9 +419,19 @@ const ensaya = async (p, foto) => {
   await foto('pistas');
   if (!S.hay || S.pis.length < 2) throw new Error(JSON.stringify(S));
   await p.evaluate(() => document.querySelector('[data-a=premez][data-k=sinvoz]').click());
+  await p.evaluate(() => {
+    const i = document.querySelector('#instr');
+    i.value = 'bajo';
+    i.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await p.waitForTimeout(500);
+  await p.evaluate(() => document.querySelector('[data-a=partitura]').click());
+  const d2 = await dibujada();
+  await p.waitForTimeout(500);
+  await foto('partitura-bajo');
   await p.waitForTimeout(500);
   if (t < 1 || C.comp !== 4 || C.mel < 8) throw new Error(JSON.stringify({ t, ...C }));
-  return `${C.mel} notas de voz, ${C.unos} compases de ${C.comp}; ${S.hay} pistas en ${seg} s, notas de ${S.pis.join(', ')}`;
+  return `${C.mel} notas de voz, ${C.unos} compases de ${C.comp}; ${S.hay} pistas en ${seg} s, notas de ${S.pis.join(', ')}; partituras en ${d1} y ${d2}`;
 };
 await intenta('práctica, melodía, partitura e instrumentos separados en el teléfono', () =>
   ensaya(T, async n => foto('8-telefono-' + n)),
