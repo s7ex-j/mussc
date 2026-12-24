@@ -92,12 +92,11 @@ figcaption { margin-top: 20px; font-size: 1.05rem; }
 
 .oscura { background: var(--metal); }
 .oscura .menor { color: #b9bec7; margin-top: 24px; }
-.ins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin: 32px 0 28px; }
-.ins button { display: block; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--metal2); color: #f4f5f6; font: 700 1.1rem Gabarito, sans-serif; text-align: left; cursor: pointer; }
-.ins img { width: 100%; aspect-ratio: 8 / 5; object-fit: cover; opacity: 0.72; }
-.ins span { display: block; padding: 11px 14px 12px; }
-.ins button:hover img, .ins button[aria-pressed="true"] img { opacity: 1; }
-.ins button[aria-pressed="true"] { background: var(--mk); color: var(--tinta); box-shadow: 0 0 0 3px var(--mk); }
+.ins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 28px 0 16px; padding: 6px; border-radius: 20px; background: #ffffff0f; }
+.ins button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 0 6px; border: 0; border-radius: 14px; background: none; color: #f4f5f6; font: 600 1.05rem Figtree, sans-serif; cursor: pointer; }
+.ins svg { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ins button:hover { background: var(--metal2); }
+.ins button[aria-pressed="true"] { background: var(--mk); color: var(--tinta); }
 #toca .tel img { transition: opacity 0.15s; }
 #toca .espera .tel img { opacity: 0.35; }
 .vistas { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 4vw, 56px); }
@@ -156,7 +155,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
   .tarj { grid-template-columns: 1fr auto; justify-items: start; align-items: center; padding: 18px 24px; }
   .tarj svg { height: 118px; }
   .pasos { grid-template-columns: 1fr; gap: 48px; }
-  .ins { grid-template-columns: repeat(3, 1fr); }
+  .ins button { flex-direction: column; gap: 4px; padding: 9px 0 8px; font-size: 0.95rem; }
   .vistas { grid-template-columns: 1fr; gap: 48px; }
   .uno { gap: 24px; }
   .dos, .papeles .ancho, main > section.par { grid-template-columns: 1fr; }
@@ -168,7 +167,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
   footer .ancho { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
-  .ins { grid-template-columns: 1fr 1fr; }
+  .ins { gap: 2px; margin-inline: -12px; padding: 4px; }
+  .ins button { font-size: 0.75rem; }
+  #toca figcaption { margin-top: 14px; }
   .cab nav a:not(:last-child) { display: none; }
   .hoja .bt, .hoja .fila { width: 100%; }
   .par article { border-radius: 24px; }
