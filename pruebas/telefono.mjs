@@ -102,6 +102,8 @@ await A.waitForTimeout(800);
 await A.goto(WEB + '#inicio');
 
 // ---- teléfono con el APK
+// recién encendido, Android todavía reconfigura cosas y reinicia pantallas
+await new Promise(r => setTimeout(r, 45000));
 adb('install', '-r', '-g', process.argv[2]);
 adb('shell', `am start -W -n ${PKG}/.Principal -a android.intent.action.VIEW -d '${enlace}'`);
 const [tel] = await _android.devices();

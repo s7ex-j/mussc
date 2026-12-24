@@ -64,6 +64,13 @@ public class Principal extends Activity {
                 return true;
             }
 
+            // Si Android cierra el motor web por falta de memoria, se vuelve a abrir en la misma página
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                recreate();
+                return true;
+            }
+
             // Primera vez sin internet: aviso propio que reintenta solo, sin perder el enlace de invitación
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
