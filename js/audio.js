@@ -81,7 +81,40 @@ const A = (() => {
     return ult.x.slice();
   };
   // x: el acompañamiento sin voz, si ya se separó. Los acordes se oyen mejor así
-  const analizar = async (blob, avisa, x) => pide({ op: 'analizar', x: x || (await pista(blob)) }, [], avisa);
+  const analizar = async (blob, avisa, x, act) => pide({ op: 'analizar', x: x || (await pista(blob)), act }, [], avisa);
+  // Dónde cae cada pulso y cada «uno», según una red pequeña. Se reparte entre varios trabajadores: así aprovecha los
+  // núcleos aunque la página no esté aislada. Si no se puede (sin internet la primera vez), queda lo que ya había
+  let comp = null;
+  function compas(blob, avisa = () => {}) {
+    if (comp?.blob !== blob && comp?.blob.size !== blob.size) {
+      const yo = { blob, oyen: new Set(), p: 0 };
+      comp = yo;
+      yo.va = (async () => {
+        const x = (await remuestra(await decodifica(blob), 1, 22050)).getChannelData(0).slice(),
+          n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1, Math.ceil(x.length / 22050 / 30))),
+          av = new Array(n).fill(0),
+          rs = [];
+        // el primero descarga el modelo; los demás ya lo encuentran guardado
+        const corre = i =>
+          obrero({ op: 'pulsos', x, parte: [i / n, (i + 1) / n] }, [], d => {
+            av[i] = d.fase === 'pulsos' ? d.p : 0;
+            yo.p = av.reduce((s, v) => s + v, 0) / n;
+            yo.oyen.forEach(f => f(yo.p));
+          });
+        await obrero({ op: 'baja' }, [], () => {});
+        rs.push(...(await Promise.all(av.map((_, i) => corre(i)))));
+        const o = rs[n - 1];
+        for (let i = n - 2; i >= 0; i--) for (const k of 'bd') rs[i][k].forEach((v, t) => v > -1000 && (o[k][t] = v));
+        return o;
+      })().catch(e => {
+        if (comp === yo) comp = null;
+        console.warn('compases', e);
+        return null;
+      });
+    }
+    comp.oyen.add(avisa);
+    return comp.va;
+  }
   // ---- análisis completo: separa la voz y saca la letra. En el APK lo hace código nativo; en el navegador, WebAssembly
   const remuestra = async (b, canales, sr) => {
     const o = new OfflineAudioContext(canales, Math.ceil(b.duration * sr), sr),
@@ -123,7 +156,7 @@ const A = (() => {
     });
   };
   // Cuántos MB faltan descargar en el navegador
-  async function falta() {
+  async function falta(solo) {
     try {
       const cc = await caches.open('modelos-v1'),
         ks = (await cc.keys()).map(k => k.url);
@@ -133,19 +166,23 @@ const A = (() => {
         ['joiner.int8', 6],
         ['voz.onnx', 20],
         ['acompanamiento', 20],
-      ].reduce((s, [n, mb]) => s + (ks.some(k => k.includes(n)) ? 0 : mb), 0);
+      ]
+        .slice(solo ? 3 : 0)
+        .reduce((s, [n, mb]) => s + (ks.some(k => k.includes(n)) ? 0 : mb), 0);
     } catch {
-      return 711;
+      return solo ? 40 : 711;
     }
   }
-  // Devuelve { oido, aco }: lo que oyó cada pasada y el acompañamiento a 11,025 kHz
-  async function escucha(blob, avisa) {
+  // Devuelve { oido, aco, voz }: lo que oyó cada pasada, el acompañamiento a 11,025 kHz y la voz a 44,1 kHz (16 bits)
+  // solo: separa la voz de los instrumentos y no busca la letra
+  async function escucha(blob, avisa, solo) {
     const b = await decodifica(blob);
     if (b.duration > 900) throw new Error('largo');
     const nat = await nativo(),
       est = await remuestra(b, 2, 44100),
-      mix = (await remuestra(b, 1, 16000)).getChannelData(0);
+      mix = solo ? null : (await remuestra(b, 1, 16000)).getChannelData(0);
     if (nat) {
+      if (solo && !Equipo.oidoSepara) throw new Error('version');
       const k = window.__llave,
         manda = async (pista, n, lee) => {
           const T = 262144;
@@ -160,22 +197,27 @@ const A = (() => {
         L = est.getChannelData(0),
         R = est.numberOfChannels > 1 ? est.getChannelData(1) : L;
       await manda('est', L.length * 2, i => (i & 1 ? R : L)[i >> 1]);
-      await manda('mix', mix.length, i => mix[i]);
+      if (mix) await manda('mix', mix.length, i => mix[i]);
       const oido = await new Promise((ok, no) => {
         window.__oido = d => (d.avance ? avisa(d.avance) : d.error ? no(new Error(d.error)) : ok(d.ok));
-        if (!Equipo.oidoCorre(k)) no(new Error('oido'));
+        if (!(solo ? Equipo.oidoSepara(k) : Equipo.oidoCorre(k))) no(new Error('oido'));
       }).finally(() => (window.__oido = null));
-      const tr = [];
-      for (let i = 0; ;) {
-        const t = Equipo.oidoLee(k, i, 1 << 20);
-        if (!t) break;
-        const u = B64.a(t);
-        tr.push(u);
-        i += u.length;
-      }
+      const lee = async f => {
+        const tr = [];
+        for (let i = 0; ;) {
+          const t = f(i, 1 << 20);
+          if (!t) break;
+          const u = B64.a(t);
+          tr.push(u);
+          i += u.length;
+          await espera(0);
+        }
+        return new Blob(tr);
+      };
+      const s = new Int16Array(await (await lee((i, n) => Equipo.oidoLee(k, i, n))).arrayBuffer()),
+        v = Equipo.oidoVoz ? await lee((i, n) => Equipo.oidoVoz(k, i, n)) : null;
       Equipo.oidoLimpia(k);
-      const s = new Int16Array(await new Blob(tr).arrayBuffer());
-      return { oido, aco: s.length ? nivela(Float32Array.from(s, v => v / 32768)) : null };
+      return { oido, aco: s.length ? nivela(Float32Array.from(s, v => v / 32768)) : null, voz: v?.size ? v : null };
     }
     const chs = [0, 1].map(c => est.getChannelData(Math.min(c, est.numberOfChannels - 1)).slice()),
       { voz, aco } = await obrero(
@@ -189,10 +231,53 @@ const A = (() => {
         q.copyToChannel(y, 0);
         return (await remuestra(q, 1, sr)).getChannelData(0).slice();
       },
-      a11 = await baja(aco, 11025),
-      v16 = await baja(voz, 16000),
+      a11 = nivela(await baja(aco, 11025)),
+      v44 = new Blob([Int16Array.from(voz, v => Math.max(-1, Math.min(1, v)) * 32767)]);
+    if (solo) return { oido: null, aco: a11, voz: v44 };
+    const v16 = await baja(voz, 16000),
       x = mix.slice();
-    return { oido: await obrero({ op: 'letra', x, voz: v16 }, [x.buffer, v16.buffer], avisa), aco: nivela(a11) };
+    return { oido: await obrero({ op: 'letra', x, voz: v16 }, [x.buffer, v16.buffer], avisa), aco: a11, voz: v44 };
+  }
+  const deVoz = async vb => {
+    const s = new Int16Array(await vb.arrayBuffer()),
+      o = new OfflineAudioContext(1, s.length, 44100),
+      b = o.createBuffer(1, s.length, 44100),
+      x = b.getChannelData(0);
+    for (let i = 0; i < s.length; i++) x[i] = s[i] / 32768;
+    return b;
+  };
+  // Notas de la melodía cantada, desde la voz separada. o: { pulsos, cents, tono, cortes }
+  async function melodia(vb, o, avisa) {
+    const x = nivela((await remuestra(await deVoz(vb), 1, 11025)).getChannelData(0).slice());
+    return x ? pide({ op: 'melodia', x, o }, [x.buffer], avisa) : [];
+  }
+  // Mezcla de la voz con los instrumentos: cuánto de cada uno
+  const MEZCLA = { baja: [1, 0.25], sin: [1, 0], solo: [0, 1] };
+  async function mezcla(blob, vb, modo) {
+    const [gi, gv] = MEZCLA[modo],
+      b = await remuestra(await decodifica(blob), 2, 44100),
+      v = new Int16Array(await vb.arrayBuffer()),
+      n = b.length,
+      o = new Int16Array(n * 2);
+    for (let c = 0; c < 2; c++) {
+      const y = b.getChannelData(c);
+      for (let i = 0; i < n; i++) o[2 * i + c] = Math.max(-1, Math.min(1, gi * y[i] + ((gv - gi) * (v[i] || 0)) / 32768)) * 32767;
+    }
+    const h = new DataView(new ArrayBuffer(44)),
+      t = (p, s) => [...s].forEach((x, i) => h.setUint8(p + i, x.charCodeAt(0)));
+    t(0, 'RIFF');
+    h.setUint32(4, 36 + o.byteLength, true);
+    t(8, 'WAVEfmt ');
+    h.setUint32(16, 16, true);
+    h.setUint16(20, 1, true);
+    h.setUint16(22, 2, true);
+    h.setUint32(24, 44100, true);
+    h.setUint32(28, 176400, true);
+    h.setUint16(32, 4, true);
+    h.setUint16(34, 16, true);
+    t(36, 'data');
+    h.setUint32(40, o.byteLength, true);
+    return new Blob([h, o], { type: 'audio/wav' });
   }
   const nivela = x => {
     let m = 0;
@@ -316,5 +401,22 @@ const A = (() => {
       }
     return null;
   }
-  return { cx, analizar, escucha, nativo, falta, alinear, letra, tono, suena, calla, acorde, mic, altura };
+  return {
+    cx,
+    analizar,
+    compas,
+    melodia,
+    mezcla,
+    escucha,
+    nativo,
+    falta,
+    alinear,
+    letra,
+    tono,
+    suena,
+    calla,
+    acorde,
+    mic,
+    altura,
+  };
 })();

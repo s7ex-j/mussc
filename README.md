@@ -9,13 +9,14 @@ Web y app para grupos musicales. De una canción saca los acordes, el pulso, el 
 - **Todo desde el audio.** Separa la voz de los instrumentos y saca letra con tiempos, acordes sobre la sílaba donde cambian, tono, pulso, compases y partes. Las estrofas que se repiten se corrigen entre sí.
 - **Una persona analiza, el grupo recibe.** El trabajo se hace en el equipo de quien sube la canción (computadora o APK); a los demás les llega la hoja.
 - **Hojas de Word.** Lee la letra con acordes encima y la encaja con la grabación, con repeticiones y cambios de tono.
-- **Tono y capo.** Sube o baja los acordes y el audio; sugiere el capo más fácil. Guitarra, charango, piano, bajo, voz, saxo, trompeta y flauta.
+- **Tono y capo.** Sube o baja los acordes y el audio; sugiere el capo más fácil. Guitarra, charango, piano, bajo, voz, quena, zampoña, saxo, trompeta y flauta.
 - **Grupo.** Nombre, foto, integrantes, repertorio y agenda. Se entra con un enlace, sin crear cuenta.
 - **Atril horizontal.** La letra grande con su acorde encima y, al lado, cómo se toca, el que sigue, el pulso y el compás. Basta girar el teléfono.
 - **Compases.** La canción escrita por barras, con el acorde en el pulso donde cambia.
 - **En vivo.** Uno guía y los demás siguen en su atril, conectados directo entre ellos.
-- **Práctica.** Notas y acordes que caen y esperan; escucha por micrófono o teclado MIDI.
-- **Partituras.** Lee MusicXML y MIDI, y escribe los acordes de una canción en MusicXML.
+- **Práctica.** Acordes con su postura y los compases que avanzan, la melodía según el instrumento (agujeros de la quena, tubos de la zampoña, teclas, trastes) o la partitura con cursor. Con la grabación o con metrónomo, más lento, repitiendo compases, o esperando a quien toca por micrófono o teclado MIDI.
+- **Voz e instrumentos por separado.** Oír sin la voz, con la voz baja o solo la voz. Sin letra, la descarga es de 40 MB.
+- **Partituras.** Lee MusicXML y MIDI, y escribe la melodía cantada o los acordes en MusicXML, sobre los compases reales.
 - **YouTube.** El video suena en su reproductor oficial y la app lo escucha por el micrófono.
 - **Voz.** Mide el registro y arma el calentamiento según las canciones del ensayo.
 
@@ -25,9 +26,9 @@ HTML, CSS y JavaScript sin paso de compilación.
 
 | Archivo | Contenido |
 | --- | --- |
-| `js/motor.js` | Detección de pulso (flujo espectral y programación dinámica), croma con separación armónica, acordes por Viterbi, encaje de hojas y cambio de tono por WSOLA |
+| `js/motor.js` | Detección de pulso (flujo espectral y programación dinámica), croma con separación armónica, acordes por Viterbi, melodía (YIN y Viterbi), encaje de hojas y cambio de tono por WSOLA |
 | `js/musica.js` | Teoría: tonos, capo, digitaciones, lectura y escritura de hojas |
-| `js/oido.js` | Separación de voz y transcripción en el navegador, con ONNX Runtime |
+| `js/oido.js` | Compases, separación de voz y transcripción en el navegador, con ONNX Runtime |
 | `js/arma.js` | Une las pasadas, corta versos, vota entre repeticiones y arma la hoja |
 | `js/letra.js` | Versión ligera: Whisper con Transformers.js |
 | `js/partitura.js`, `js/practica.js` | MusicXML, MIDI y práctica |
@@ -57,8 +58,8 @@ El flujo **Teléfono** de Actions instala el APK en un emulador de Android y ens
 
 - La detección es un punto de partida: rinde mejor con mezclas claras y peor con percusión densa o acordes muy extendidos.
 - La letra cantada se transcribe con errores y conviene revisarla.
-- La partitura generada contiene acordes y bajo, no la melodía de la voz.
+- La melodía sale de la voz separada: adornos, coros y notas muy cortas pueden salir mal.
 
-Modelos: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC BY 4.0), convertido por sherpa-onnx, y [Spleeter](https://github.com/deezer/spleeter) de Deezer (MIT).
+Modelos: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC BY 4.0), convertido por sherpa-onnx, [Spleeter](https://github.com/deezer/spleeter) de Deezer (MIT) y [Beat This!](https://github.com/CPJKU/beat_this) del CPJKU de Linz (MIT), versión pequeña, para los compases.
 
 Bibliotecas: ONNX Runtime (MIT), Trystero (MIT), OpenSheetMusicDisplay (BSD-3), Transformers.js (Apache-2.0), Lucide (ISC). Tipografías Gabarito y Figtree (OFL).

@@ -48,9 +48,11 @@ final class Puente {
 
     @JavascriptInterface public void horizontal(boolean si) { app.runOnUiThread(() -> app.horizontal(si)); }
 
-    private long faltan() {
+    @JavascriptInterface public void completa(boolean si) { app.runOnUiThread(() -> app.completa(si)); }
+
+    private long faltan(boolean solo) {
         long s = 0;
-        for (String[] m : MODELOS) if (new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
+        for (String[] m : MODELOS) if ((!solo || m[1].equals(WEB)) && (new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
         return s;
     }
 
@@ -64,7 +66,7 @@ final class Puente {
     public String oidoEstado(String k) {
         if (!llave.equals(k)) return "{}";
         boolean ok = Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.length > 0 && memoria() > 3_400_000_000L;
-        return String.format(Locale.ROOT, "{\"ok\":%b,\"mb\":%d,\"gb\":%.1f,\"libre\":%d,\"ocupado\":%b}", ok, Math.round(faltan() / 1e6), memoria() / 1e9, app.getFilesDir().getUsableSpace() / 1_000_000, ocupado.get());
+        return String.format(Locale.ROOT, "{\"ok\":%b,\"mb\":%d,\"sep\":%d,\"gb\":%.1f,\"libre\":%d,\"ocupado\":%b}", ok, Math.round(faltan(false) / 1e6), Math.round(faltan(true) / 1e6), memoria() / 1e9, app.getFilesDir().getUsableSpace() / 1_000_000, ocupado.get());
     }
 
     /** Recibe el audio por partes. pista: «est» (estéreo 44,1 kHz) o «mix» (mono 16 kHz), 16 bits. */
@@ -82,9 +84,15 @@ final class Puente {
 
     /** Devuelve por partes el acompañamiento ya separado (mono 11,025 kHz, 16 bits). */
     @JavascriptInterface
-    public String oidoLee(String k, int desde, int n) {
+    public String oidoLee(String k, int desde, int n) { return lee(k, "aco.s16", desde, n); }
+
+    /** Lo mismo con la voz (mono 44,1 kHz, 16 bits). */
+    @JavascriptInterface
+    public String oidoVoz(String k, int desde, int n) { return lee(k, "voz44.s16", desde, n); }
+
+    private String lee(String k, String cual, int desde, int n) {
         if (!llave.equals(k) || ocupado.get()) return "";
-        try (RandomAccessFile r = new RandomAccessFile(new File(tmp, "aco.s16"), "r")) {
+        try (RandomAccessFile r = new RandomAccessFile(new File(tmp, cual), "r")) {
             r.seek(desde);
             byte[] b = new byte[Math.max(0, Math.min(Math.min(n, 1 << 20), (int) (r.length() - desde)))];
             r.readFully(b);
@@ -100,20 +108,29 @@ final class Puente {
     }
 
     @JavascriptInterface
-    public boolean oidoCorre(String k) {
+    public boolean oidoCorre(String k) { return corre(k, false); }
+
+    /** Solo separa la voz de los instrumentos, sin buscar la letra: descarga 40 MB en vez de 711. */
+    @JavascriptInterface
+    public boolean oidoSepara(String k) { return corre(k, true); }
+
+    private boolean corre(String k, boolean solo) {
         if (!llave.equals(k) || !ocupado.compareAndSet(false, true)) return false;
         Thread t = new Thread(() -> {
             String r;
             Oido o = null;
             try {
-                baja();
+                baja(solo);
                 long m = memoria();
                 o = new Oido(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), m < 7_000_000_000L);
                 File voz = new File(tmp, "voz.s16");
-                o.separa(new File(mod, "voz.onnx"), new File(mod, "acompanamiento.onnx"), new Oido.Pista(new File(tmp, "est.s16")), voz, new File(tmp, "aco.s16"), this::avisa);
-                avisa("letra", 0);
-                o.preparaLetra(mod);
-                r = "{\"ok\":" + Oido.json(o.transcribe(new Oido.Pista(new File(tmp, "mix.s16")), new Oido.Pista(voz), this::avisa)) + "}";
+                o.separa(new File(mod, "voz.onnx"), new File(mod, "acompanamiento.onnx"), new Oido.Pista(new File(tmp, "est.s16")), voz, new File(tmp, "aco.s16"), new File(tmp, "voz44.s16"), this::avisa);
+                if (solo) r = "{\"ok\":null}";
+                else {
+                    avisa("letra", 0);
+                    o.preparaLetra(mod);
+                    r = "{\"ok\":" + Oido.json(o.transcribe(new Oido.Pista(new File(tmp, "mix.s16")), new Oido.Pista(voz), this::avisa)) + "}";
+                }
             } catch (Throwable e) {
                 android.util.Log.w("Ensayo", "No pude escuchar la canción", e);
                 r = "{\"error\":\"" + (e instanceof OutOfMemoryError ? "memoria" : e instanceof java.io.IOException ? "red" : "oido") + "\"}";
@@ -139,10 +156,11 @@ final class Puente {
     }
 
     /** Descarga lo que falte, retoma lo que quedó a medias y comprueba la huella de cada archivo. */
-    private void baja() throws Exception {
+    private void baja(boolean solo) throws Exception {
         mod.mkdirs();
-        long tot = faltan(), van = 0;
+        long tot = faltan(solo), van = 0;
         for (String[] m : MODELOS) {
+            if (solo && !m[1].equals(WEB)) continue;
             File f = new File(mod, m[0]), p = new File(mod, m[0] + ".parte");
             long n = Long.parseLong(m[2]);
             if (f.length() == n) continue;

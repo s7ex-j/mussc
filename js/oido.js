@@ -141,6 +141,81 @@ export async function separar(ort, ses, [L, R], avisa = () => {}) {
   return { voz, aco };
 }
 
+// ---- pulsos y comienzo de cada compás (Beat This!, CPJKU, MIT). Entra mono a 22,05 kHz; sale qué tan probable es
+// un pulso (b) y un «uno» (d) cada 20 ms
+// [de, a]: qué parte de la canción hace este trabajador, para repartirla entre varios
+export async function pulsos(ort, ses, x, avisa = () => {}, [de, a_] = [0, 1]) {
+  const N = 1024,
+    H = 441,
+    NM = 128,
+    n = x.length,
+    T = 1 + Math.floor(n / H),
+    f = fft(N),
+    win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)),
+    aMel = h => (h < 1000 ? (h * 3) / 200 : 15 + (Math.log(h / 1000) * 27) / Math.log(6.4)),
+    aHz = m => (m < 15 ? (m * 200) / 3 : 1000 * Math.exp((Math.log(6.4) * (m - 15)) / 27)),
+    pt = Array.from({ length: NM + 2 }, (_, i) => aHz(aMel(30) + ((aMel(11000) - aMel(30)) * i) / (NM + 1))),
+    fil = Array.from({ length: NM }, (_, m) => {
+      const o = [];
+      for (let k = 0; k <= N / 2; k++) {
+        const h = (k * 22050) / N,
+          v = Math.min((h - pt[m]) / (pt[m + 1] - pt[m]), (pt[m + 2] - h) / (pt[m + 2] - pt[m + 1]));
+        if (v > 0) o.push([k, v / 32]);
+      }
+      return o;
+    }),
+    esp = new Float32Array(T * NM),
+    re = new Float32Array(N),
+    im = new Float32Array(N),
+    lee = i => x[i < 0 ? -i : i >= n ? 2 * (n - 1) - i : i] || 0,
+    pon = (t, k0, k1) => {
+      // dos cuadros por transformada: uno en la parte real y otro en la imaginaria
+      for (let m = 0; m < NM; m++) {
+        let a = 0,
+          b = 0;
+        for (const [k, w] of fil[m]) {
+          const j = (N - k) & (N - 1);
+          a += w * Math.hypot(re[k] + re[j], im[k] - im[j]);
+          b += w * Math.hypot(im[k] + im[j], re[j] - re[k]);
+        }
+        esp[k0 * NM + m] = Math.log1p(500 * a);
+        if (k1 < T) esp[k1 * NM + m] = Math.log1p(500 * b);
+      }
+    };
+  const C = 1500,
+    B = 6,
+    ini = [],
+    b = new Float32Array(T).fill(-1000),
+    d = new Float32Array(T).fill(-1000);
+  for (let a = -B; a < T - B; a += C - 2 * B) ini.push(a);
+  if (T > C - 2 * B) ini[ini.length - 1] = T - (C - B);
+  const q0 = Math.round(de * ini.length),
+    q1 = Math.round(a_ * ini.length);
+  if (q1 <= q0) return { b, d };
+  for (let t = Math.max(0, ini[q0]) & ~1; t < Math.min(T, ini[q1 - 1] + C); t += 2) {
+    for (let i = 0; i < N; i++) {
+      re[i] = lee(t * H - 512 + i) * win[i];
+      im[i] = lee((t + 1) * H - 512 + i) * win[i];
+    }
+    f(re, im);
+    pon(t, t, t + 1);
+  }
+  for (let q = q1 - 1; q >= q0; q--) {
+    const a = ini[q],
+      z = Math.min(T + B, a + C),
+      m = new Float32Array((z - a) * NM);
+    m.set(esp.subarray(Math.max(0, a) * NM, Math.min(T, z) * NM), Math.max(0, -a) * NM);
+    const o = await ses.run({ mel: new ort.Tensor('float32', m, [1, z - a, NM]) });
+    for (const [y, v] of [
+      [b, o.beat.data],
+      [d, o.downbeat.data],
+    ])
+      for (let i = B; i < z - a - B; i++) if (a + i < T) y[a + i] = v[i];
+    avisa((q1 - q) / (q1 - q0));
+  }
+  return { b, d };
+}
+
 // ---- letra
 const SR = 16000;
 function mel() {
@@ -305,6 +380,7 @@ const MODELO =
 const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 // Tamaños conocidos: el que anuncia el servidor puede ser el del archivo comprimido
 const PESO = {
+  'pulsos.onnx': 10498981,
   'voz.onnx': 19681017,
   'acompanamiento.onnx': 19681024,
   'joiner.int8.onnx': 6355277,
@@ -348,16 +424,26 @@ async function baja(u, avisa) {
   await guarda;
   return o.buffer;
 }
-async function motor() {
+async function motor(hilos) {
   const ort = await import(CDN + 'ort.wasm.min.mjs');
   ort.env.wasm.wasmPaths = CDN;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)) : 1;
+  ort.env.wasm.numThreads = hilos
+    ? hilos
+    : self.crossOriginIsolated
+      ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1))
+      : 1;
   return ort;
 }
-async function atiende({ op, chs, x, voz }) {
+async function atiende({ op, chs, x, voz, parte }) {
+  if (op === 'baja') return postMessage({ ok: !!(await baja(new URL('../modelos/pulsos.onnx', import.meta.url).href)) });
   const di = (fase, p, mb) => postMessage({ avance: { fase, p, mb } }),
-    ort = await motor(),
+    ort = await motor(op === 'pulsos' ? 1 : 0),
     abre = b => ort.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+  if (op === 'pulsos') {
+    const s = await abre(await baja(new URL('../modelos/pulsos.onnx', import.meta.url).href, (n, t) => di('bajaP', n / t))),
+      r = await pulsos(ort, s, x, p => di('pulsos', p), parte);
+    return postMessage({ ok: r }, [r.b.buffer, r.d.buffer]);
+  }
   if (op === 'separar') {
     const ses = {};
     ses.voz = await abre(await baja(new URL('../modelos/voz.onnx', import.meta.url).href));

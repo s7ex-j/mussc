@@ -110,16 +110,56 @@ const M = (() => {
 
   // ---- Instrumentos. tr: semitonos que hay que sumar para que lea y suene igual que el grupo
   const INSTR = {
-    guitarra: { n: 'Guitarra', cu: [4, 9, 2, 7, 11, 4], capo: 1 },
-    charango: { n: 'Charango', cu: [7, 0, 4, 9, 4], capo: 1 },
-    piano: { n: 'Piano', te: 1 },
-    bajo: { n: 'Bajo', cu: [4, 9, 2, 7], bajo: 1 },
+    // mi: notas reales de las cuerdas al aire; ra: de qué nota a qué nota llega para tocar melodías
+    guitarra: { n: 'Guitarra', cu: [4, 9, 2, 7, 11, 4], mi: [40, 45, 50, 55, 59, 64], ra: [40, 79], capo: 1 },
+    charango: { n: 'Charango', cu: [7, 0, 4, 9, 4], mi: [67, 72, 76, 69, 76], ra: [67, 88], capo: 1 },
+    piano: { n: 'Piano', te: 1, ra: [53, 88] },
+    bajo: { n: 'Bajo', cu: [4, 9, 2, 7], mi: [28, 33, 38, 43], ra: [28, 55], bajo: 1 },
+    quena: { n: 'Quena', ra: [67, 91] },
+    zampona: { n: 'Zampoña', ra: [62, 83] },
     voz: { n: 'Voz' },
-    saxoalto: { n: 'Saxo alto', tr: 9 },
-    saxotenor: { n: 'Saxo tenor', tr: 2 },
-    trompeta: { n: 'Trompeta o clarinete', tr: 2 },
-    flauta: { n: 'Flauta o violín' },
+    saxoalto: { n: 'Saxo alto', tr: 9, ra: [49, 80] },
+    saxotenor: { n: 'Saxo tenor', tr: 2, ra: [44, 75] },
+    trompeta: { n: 'Trompeta o clarinete', tr: 2, ra: [54, 82] },
+    flauta: { n: 'Flauta o violín', ra: [60, 93] },
   };
+  // Quena en Sol: agujeros de arriba abajo (pulgar y seis de adelante). 1 tapado, 0 abierto, .5 a la mitad
+  function quena(m) {
+    const n = mod(m - 7),
+      ab = [0, 0.5, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6][n];
+    return { h: [1, 1, 1, 1, 1, 1, 1].map((_, i) => 1 - Math.max(0, Math.min(1, ab - (6 - i)))), oct: Math.floor((m - 67) / 12) };
+  }
+  // Zampoña malta en Sol mayor / Mi menor: siete tubos en arca y seis en ira
+  const ARCA = [62, 66, 69, 72, 76, 79, 83],
+    IRA = [64, 67, 71, 74, 78, 81];
+  const tubo = m =>
+    ARCA.includes(m) ? { f: 0, n: ARCA.indexOf(m) + 1 } : IRA.includes(m) ? { f: 1, n: IRA.indexOf(m) + 1 } : null;
+  // Lleva una melodía al registro del instrumento. Lo que aún se sale baja o sube una octava
+  function registro(ms, ins) {
+    const ra = INSTR[ins]?.ra;
+    if (!ra || !ms.length) return ms;
+    let mj = [-1, 0];
+    for (let k = -4; k <= 4; k++) {
+      const v = ms.filter(m => m + 12 * k >= ra[0] && m + 12 * k <= ra[1]).length - Math.abs(k) * 0.01;
+      if (v > mj[0]) mj = [v, k];
+    }
+    return ms.map(m => {
+      m += 12 * mj[1];
+      while (m < ra[0]) m += 12;
+      while (m > ra[1]) m -= 12;
+      return m;
+    });
+  }
+  // Cuánto hay que mover la canción para que salga sin medios agujeros o sin notas que falten. ns: [{m, d}]
+  function comodo(ns, ins) {
+    if (ins !== 'quena' && ins !== 'zampona') return 0;
+    const v = k =>
+      ns.reduce((s, n) => s + ([0, 2, 4, 5, 7, 9, 11].includes(mod(n.m + k - 7)) ? n.d : 0), 0) /
+      (ns.reduce((s, n) => s + n.d, 0) || 1);
+    let mj = 0;
+    for (const k of [-1, 1, -2, 2, -3, 3, -4, 4, -5, 5, 6]) if (v(k) > v(mj) + 0.04) mj = k;
+    return mj;
+  }
   const FACIL = {
     guitarra: {
       G: 0,
@@ -611,6 +651,10 @@ const M = (() => {
     grado,
     tono,
     INSTR,
+    quena,
+    tubo,
+    registro,
+    comodo,
     capos,
     postura,
     soloAcordes,

@@ -250,9 +250,10 @@ const Partitura = (() => {
     [1, '16th'],
   ];
   const QUI = { mayor: [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5] };
-  function xml({ titulo, manos, compas, k, bpm, arm }) {
-    const T = compas * 4,
-      tot = Math.max(1, ...manos.map(m => Math.ceil(m.reduce((f, e) => Math.max(f, e.b + e.d), 0) / T))),
+  // meds: largo de cada compás en pulsos, si no todos miden lo mismo
+  function xml({ titulo, manos, compas, k, bpm, arm, meds }) {
+    const tot =
+        meds?.length || Math.max(1, ...manos.map(m => Math.ceil(m.reduce((f, e) => Math.max(f, e.b + e.d), 0) / (compas * 4)))),
       bem = M.usaBem(k),
       fif = QUI.mayor[k.m ? M.mod(k.r + 3) : k.r],
       X = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -260,12 +261,12 @@ const Partitura = (() => {
       const n = M.nom(m, bem);
       return `<pitch><step>${n[0]}</step>${n[1] ? `<alter>${n[1] === '#' ? 1 : -1}</alter>` : ''}<octave>${Math.floor(m / 12) - 1}</octave></pitch>`;
     };
-    const nota = (ms, d, st, a, z) => {
+    const nota = (ms, d, st, a, z, l) => {
       const [, ty, dot] = DUR.find(x => x[0] === d);
       return (ms.length ? ms : [null])
         .map(
           (m, i) =>
-            `<note>${i ? '<chord/>' : ''}${m == null ? '<rest/>' : tono(m)}<duration>${d}</duration>${m != null && a ? '<tie type="stop"/>' : ''}${m != null && z ? '<tie type="start"/>' : ''}<voice>${st}</voice><type>${ty}</type>${dot ? '<dot/>' : ''}<staff>${st}</staff>${m != null && (a || z) ? `<notations>${a ? '<tied type="stop"/>' : ''}${z ? '<tied type="start"/>' : ''}</notations>` : ''}</note>`,
+            `<note>${i ? '<chord/>' : ''}${m == null ? '<rest/>' : tono(m)}<duration>${d}</duration>${m != null && a ? '<tie type="stop"/>' : ''}${m != null && z ? '<tie type="start"/>' : ''}<voice>${st}</voice><type>${ty}</type>${dot ? '<dot/>' : ''}<staff>${st}</staff>${m != null && (a || z) ? `<notations>${a ? '<tied type="stop"/>' : ''}${z ? '<tied type="start"/>' : ''}</notations>` : ''}${l && !i ? `<lyric number="1"><syllabic>single</syllabic><text>${X(l)}</text></lyric>` : ''}</note>`,
         )
         .join('');
     };
@@ -281,16 +282,19 @@ const Partitura = (() => {
       aug: 'augmented',
     };
     let o = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>${X(titulo)}</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">`;
-    for (let c = 0; c < tot; c++) {
-      const c0 = c * T;
+    for (let c = 0, c0 = 0, T = 0, an = compas; c < tot; c++) {
+      c0 += T;
+      T = (meds ? meds[c] : compas) * 4;
       o += `<measure number="${c + 1}">`;
+      if (c && T / 4 !== an) o += `<attributes><time><beats>${T / 4}</beats><beat-type>4</beat-type></time></attributes>`;
+      an = T / 4;
       if (!c)
-        o += `<attributes><divisions>4</divisions><key><fifths>${fif}</fifths></key><time><beats>${compas}</beats><beat-type>4</beat-type></time><staves>${manos.length}</staves><clef number="1"><sign>G</sign><line>2</line></clef>${manos[1] ? '<clef number="2"><sign>F</sign><line>4</line></clef>' : ''}</attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`;
+        o += `<attributes><divisions>4</divisions><key><fifths>${fif}</fifths></key><time><beats>${an}</beats><beat-type>4</beat-type></time><staves>${manos.length}</staves><clef number="1"><sign>G</sign><line>2</line></clef>${manos[1] ? '<clef number="2"><sign>F</sign><line>4</line></clef>' : ''}</attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`;
       manos.forEach((ev, st) => {
         if (st) o += `<backup><duration>${T}</duration></backup>`;
         let b = c0;
         const hs = st ? [] : (arm || []).filter(h => h.b >= c0 && h.b < c0 + T);
-        const pon = (ms, d, a, z) => {
+        const pon = (ms, d, a, z, l) => {
           let r = d,
             pri = true;
           while (r > 0) {
@@ -300,7 +304,7 @@ const Partitura = (() => {
               o += `<harmony><root><root-step>${n[0]}</root-step>${n[1] ? `<root-alter>${n[1] === '#' ? 1 : -1}</root-alter>` : ''}</root><kind text="${X(h.a.q)}">${KIND[h.a.q] || 'major'}</kind></harmony>`;
             }
             const x = DUR.find(y => y[0] <= r)[0];
-            o += nota(ms, x, st + 1, a || !pri, z || r > x);
+            o += nota(ms, x, st + 1, a || !pri, z || r > x, pri && l);
             r -= x;
             b += x;
             pri = false;
@@ -311,7 +315,7 @@ const Partitura = (() => {
           const i = Math.max(e.b, c0),
             f = Math.min(e.b + e.d, c0 + T);
           if (i > b) pon([], i - b);
-          if (f > b) pon(e.ms, f - b, e.b < c0, e.b + e.d > c0 + T);
+          if (f > b) pon(e.ms, f - b, e.b < c0, e.b + e.d > c0 + T, e.b >= c0 && e.l);
         }
         if (b < c0 + T) pon([], c0 + T - b);
       });
@@ -356,35 +360,86 @@ const Partitura = (() => {
         .sort((x, y) => x - y);
     },
     izq = a => 36 + a.r + (a.r < 4 ? 12 : 0);
-  // tiempos: [{t, a}] ya en el tono final; pulsos: rejilla del audio si existe
-  function deAcordes(c, T, k, fin) {
-    const pul = c.det?.pulsos,
-      bpm = c.bpm || 90,
-      B = t =>
-        pul
-          ? pul.reduce((j, p, i) => (Math.abs(p - t) < Math.abs(pul[j] - t) ? i : j), 0) -
-            (c.det.fase ? c.det.fase - c.det.compas : 0)
-          : Math.round((t * bpm) / 60),
-      compas = c.compas || 4;
-    const l = [];
-    for (const e of T) {
-      const b = B(e.t) * 4;
-      if (l.length && b <= l[l.length - 1].b) l.pop();
-      l.push({ b, a: e.a });
+  // Partitura sobre los compases reales de la canción, aunque alguno venga cortado.
+  // o: rejilla { t: pulsos, unos, comp }; mel: [{t, d, m}] y ac: [{t, a}], ya en el tono final; pal: palabras [{t, x}]
+  // Devuelve { xml, hora }: hora(n) dice en qué segundo suena el pulso n de la partitura
+  function deCancion({ titulo, o, k, bpm, mel, ac = [], pal = [], fin }) {
+    const { t, comp } = o,
+      paso = t.length > 1 ? (t[t.length - 1] - t[0]) / (t.length - 1) : 60 / (bpm || 90),
+      ult = Math.max(...ac.map(e => e.t), ...(mel || []).map(e => e.t + e.d), 0),
+      hora = i => {
+        if (i <= 0 || t.length < 2) return (t[0] || 0) + i * paso;
+        const a = Math.min(t.length - 2, Math.floor(i));
+        return t[a] + (i - a) * (a === t.length - 2 && i > a + 1 ? paso : t[a + 1] - t[a]);
+      },
+      pulso = x => {
+        if (t.length < 2 || x <= t[0]) return (x - (t[0] || 0)) / paso;
+        let a = 0,
+          z = t.length - 1;
+        while (a < z) {
+          const m = (a + z + 1) >> 1;
+          t[m] <= x ? (a = m) : (z = m - 1);
+        }
+        return a + (x - t[a]) / ((t[a + 1] ?? t[a] + paso) - t[a]);
+      },
+      ini = o.unos[0],
+      meds = [];
+    for (let i = 0; i < o.unos.length; i++) {
+      const z = o.unos[i + 1] ?? o.unos[i] + comp;
+      if (i && hora(o.unos[i]) > Math.max(ult, fin ? Math.min(fin, ult + 1) : 0) - 0.1) break;
+      meds.push(Math.max(1, z - o.unos[i]));
     }
-    const F = Math.max(B(fin) * 4, (l[l.length - 1]?.b || 0) + 4);
-    const a = [],
-      b = [];
-    l.forEach((e, i) => {
-      const z = l[i + 1]?.b ?? F;
-      for (let q = e.b; q < z;) {
-        const w = Math.min(z, (Math.floor(q / (compas * 4)) + 1) * compas * 4);
-        a.push({ b: q, d: w - q, ms: der(e.a) });
-        b.push({ b: q, d: w - q, ms: [izq(e.a)] });
-        q = w;
+    const tot = meds.reduce((a, b) => a + b, 0) * 4,
+      q = (x, g = 1) => Math.max(0, Math.round(((pulso(x) - ini) * 4) / g) * g),
+      arm = [];
+    for (const e of ac) {
+      const b = q(e.t, 4);
+      if (b >= tot) break;
+      if (arm.length && b <= arm[arm.length - 1].b) arm.pop();
+      const u = arm[arm.length - 1];
+      if (!u || M.escribir(u.a) !== M.escribir(e.a)) arm.push({ b, a: e.a });
+    }
+    let manos;
+    if (mel) {
+      // se escribe en corcheas, y en semicorcheas solo donde de verdad hay dos notas seguidas
+      const v = [],
+        c8 = {};
+      mel.forEach(n => (c8[q(n.t, 2)] = (c8[q(n.t, 2)] || 0) + 1));
+      for (const n of mel) {
+        const g = q(n.t, 2),
+          b = c8[g] > 1 ? q(n.t) : g;
+        if (b >= tot) break;
+        if (v.length && b <= v[v.length - 1].b) {
+          // dos notas en el mismo lugar: queda la más larga
+          if (n.d > v[v.length - 1].n.d) v[v.length - 1] = { b: v[v.length - 1].b, n, ms: [n.m] };
+        } else v.push({ b, n, ms: [n.m] });
       }
-    });
-    return xml({ titulo: c.titulo, manos: [a, b], compas, k, bpm, arm: l });
+      v.forEach((e, i) => {
+        const z = v[i + 1]?.b ?? tot;
+        e.d = Math.max(1, Math.min(z, q(e.n.t + e.n.d, 2)) - e.b);
+        // huecos cortos son respiración, no silencio escrito
+        if (z - e.b - e.d <= 2) e.d = z - e.b;
+        else if (e.d % 2 && !(e.b % 2)) e.d = Math.min(z - e.b, e.d + 1);
+      });
+      for (const p of pal) {
+        const c = v.reduce((m, e) => (Math.abs(e.n.t - p.t) < Math.abs(m.n.t - p.t) ? e : m), v[0]);
+        if (c && Math.abs(c.n.t - p.t) < 0.35) c.l = c.l ? c.l + ' ' + p.x : p.x;
+      }
+      manos = [v];
+    } else {
+      const a = [],
+        b = [];
+      arm.forEach((e, i) => {
+        const d = (arm[i + 1]?.b ?? tot) - e.b;
+        a.push({ b: e.b, d, ms: der(e.a) });
+        b.push({ b: e.b, d, ms: [izq(e.a)] });
+      });
+      manos = [a, b];
+    }
+    return {
+      xml: xml({ titulo, manos, compas: comp, k, bpm: bpm || Math.round(60 / paso), arm, meds }),
+      hora: n => hora(ini + n),
+    };
   }
-  return { deMidi, deXml, hoja, deNotas, deAcordes, der, izq, mano };
+  return { deMidi, deXml, hoja, deNotas, deCancion, der, izq, mano };
 })();

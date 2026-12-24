@@ -3,6 +3,50 @@ if (typeof importScripts === 'function') importScripts('musica.js');
 const MU = typeof M !== 'undefined' ? M : require('./musica.js');
 const SR = 11025;
 
+// transformada compleja en el sitio
+function crearFFTc(n) {
+  const cos = new Float32Array(n / 2),
+    sen = new Float32Array(n / 2),
+    rev = new Uint32Array(n),
+    bits = Math.log2(n);
+  for (let i = 0; i < n / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / n);
+    sen[i] = Math.sin((2 * Math.PI * i) / n);
+  }
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+    rev[i] = r;
+  }
+  return (re, im) => {
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j > i) {
+        let t = re[i];
+        re[i] = re[j];
+        re[j] = t;
+        t = im[i];
+        im[i] = im[j];
+        im[j] = t;
+      }
+    }
+    for (let t = 2; t <= n; t *= 2) {
+      const h = t / 2,
+        p = n / t;
+      for (let i = 0; i < n; i += t)
+        for (let j = 0, k = 0; j < h; j++, k += p) {
+          const a = i + j,
+            b = a + h,
+            tr = re[b] * cos[k] + im[b] * sen[k],
+            ti = im[b] * cos[k] - re[b] * sen[k];
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+    }
+  };
+}
 function crearFFT(n) {
   const cos = new Float64Array(n / 2),
     sen = new Float64Array(n / 2),
@@ -48,7 +92,8 @@ function crearFFT(n) {
   };
 }
 
-function pulsos(x) {
+// act: lo que opina la red de pulsos, 50 cuadros por segundo: b, si hay pulso; d, si es el uno
+function pulsos(x, act) {
   const N = 1024,
     H = 256,
     fps = SR / H,
@@ -84,6 +129,18 @@ function pulsos(x) {
   }
   const sd = Math.sqrt(var_ / nf) || 1;
   for (let i = 0; i < nf; i++) o[i] /= sd;
+  if (act) {
+    // la red manda; el flujo propio solo afina el instante
+    const v = Float32Array.from({ length: nf }, (_, i) => {
+      const q = (i / fps) * 50,
+        k = Math.min(act.b.length - 1, Math.floor(q)),
+        z = act.b[k] + (q - k) * ((act.b[k + 1] ?? act.b[k]) - act.b[k]);
+      return 1 / (1 + Math.exp(-z / 1.5));
+    });
+    const m = v.reduce((p, q) => p + q, 0) / nf,
+      e = Math.sqrt(v.reduce((p, q) => p + (q - m) ** 2, 0) / nf) || 1;
+    for (let i = 0; i < nf; i++) o[i] = Math.max(0, (1.6 * (v[i] - 0.5 * m)) / e) + 0.25 * o[i];
+  }
   const auto = L => {
     let s = 0;
     const e = Math.floor(L),
@@ -351,11 +408,12 @@ function repeticiones(cr, em) {
     return o;
   });
 }
+const PESO_UNO = 0.9;
 const UMB = 0.84,
   GAN = 1.8,
   PEN = 0.8; // cuánto cuesta cambiar de acorde
 // Con compás, cada estado es acorde + pulso: el compás puede cortarse en un pasaje, pero le cuesta.
-function viterbi(cr, tono, compas) {
+function viterbi(cr, tono, compas, uno) {
   const n = cr.length,
     K = EST.length;
   if (!n) return [];
@@ -366,7 +424,7 @@ function viterbi(cr, tono, compas) {
     CORTA = 1,
     A = K + 1;
   let D = new Float32Array(A * C);
-  for (let q = 0; q < C; q++) for (let k = 0; k <= K; k++) D[q * A + k] = em[0][k];
+  for (let q = 0; q < C; q++) for (let k = 0; k <= K; k++) D[q * A + k] = em[0][k] + (uno ? (q ? -uno[0] / (C - 1) : uno[0]) : 0);
   const back = [];
   for (let i = 1; i < n; i++) {
     const m = [];
@@ -398,7 +456,7 @@ function viterbi(cr, tono, compas) {
           N[t] = mej;
           B[t] = de;
         }
-        N[t] += em[i][k];
+        N[t] += em[i][k] + (uno ? (q ? -uno[i] / (C - 1) : uno[i]) : 0);
       }
     }
     D = N;
@@ -601,9 +659,9 @@ function alinear(x, ls, avisa = () => {}, pal = null, ancho) {
   return { rec, ac, semis: d > 6 ? d - 12 : d, igual: +(ig / n).toFixed(2), dur: +(x.length / SR).toFixed(2), bpm: p.bpm };
 }
 
-function analizar(x, avisa = () => {}) {
+function analizar(x, avisa = () => {}, act = null) {
   avisa(0.05);
-  const p = pulsos(x);
+  const p = pulsos(x, act);
   avisa(0.25);
   const { out: cr, cents } = croma(x, p.t, avisa);
   avisa(0.8);
@@ -623,7 +681,30 @@ function analizar(x, avisa = () => {}) {
       const v = (tot ? s / tot : 0) - (compas === 3 ? 0.12 : 0) - 1 / compas;
       if (v > mejor.p) mejor = { p: v, compas, fase: f };
     }
-  tr = viterbi(cr, tono, mejor.compas);
+  let uno = null;
+  if (act) {
+    // cuánto se parece cada pulso a un «uno», y qué compás explica mejor esos picos
+    const l = p.t.map(t => {
+      const k = Math.round(t * 50);
+      let m = -9;
+      for (let i = k - 2; i <= k + 2; i++) m = Math.max(m, act.d[i] ?? -9);
+      return 1 / (1 + Math.exp(-m / 1.5));
+    });
+    const cor = L => {
+      let a = 0,
+        n = 0;
+      for (let i = 0; i + L < l.length; i++) {
+        a += l[i] * l[i + L];
+        n += (l[i] ** 2 + l[i + L] ** 2) / 2;
+      }
+      return n ? a / n : 0;
+    };
+    const c4 = cor(4) + 0.5 * cor(8),
+      c3 = cor(3) + 0.5 * cor(6);
+    mejor.compas = c3 > c4 * 1.12 ? 3 : 4;
+    uno = l.map(v => PESO_UNO * (v - 0.35));
+  }
+  tr = viterbi(cr, tono, mejor.compas, uno);
   tono = MU.tono(pesos(tr)) || { r: 0, m: false };
   const bem = MU.usaBem(tono);
   avisa(1);
@@ -631,7 +712,7 @@ function analizar(x, avisa = () => {}) {
     dur: +(x.length / SR).toFixed(2),
     bpm: p.bpm,
     compas: mejor.compas,
-    fase: mejor.fase,
+    fase: Math.max(0, tr.pul.indexOf(0)),
     unos: tr.pul.flatMap((q, i) => (q ? [] : i)),
     pulsos: p.t.map(t => +Math.max(0, t).toFixed(2)),
     cents,
@@ -643,6 +724,194 @@ function analizar(x, avisa = () => {}) {
   };
 }
 
+// Melodía de una sola voz: altura cada 12 ms y, de ahí, notas. Entra la voz ya separada a 11,025 kHz.
+// pulsos: tiempos de los pulsos, para acomodar el comienzo de cada nota; cortes: dónde empieza cada palabra.
+function melodia(x, { pulsos: pul = [], cortes = [], cents = 0, tono = null } = {}, avisa = () => {}) {
+  const W = 512,
+    N = 2048,
+    H = 128,
+    fps = SR / H,
+    nf = Math.floor((x.length - 2 * W) / H),
+    Lmin = Math.floor(SR / 1050),
+    Lmax = Math.ceil(SR / 75),
+    f = crearFFTc(N),
+    re = new Float32Array(N),
+    im = new Float32Array(N),
+    B0 = 36,
+    NB = 48 * 5; // de Do2 a Do7, en quintos de semitono
+  const cand = [],
+    ene = new Float32Array(nf);
+  for (let q = 0; q < nf; q++) {
+    // autocorrelación de la primera mitad contra toda la ventana
+    re.fill(0);
+    im.fill(0);
+    const o = q * H;
+    let e0 = 0;
+    for (let i = 0; i < W; i++) {
+      im[i] = x[o + i];
+      e0 += x[o + i] ** 2;
+    }
+    for (let i = 0; i < W + Lmax; i++) re[i] = x[o + i] || 0;
+    ene[q] = e0 / W;
+    f(re, im);
+    const pr = new Float32Array(N),
+      pi = new Float32Array(N);
+    for (let k = 0; k < N; k++) {
+      const j = (N - k) & (N - 1),
+        ar = (re[k] + re[j]) / 2,
+        ai = (im[k] - im[j]) / 2,
+        br = (im[k] + im[j]) / 2,
+        bi = (re[j] - re[k]) / 2;
+      pr[k] = ar * br + ai * bi;
+      pi[k] = -(ai * br - ar * bi);
+    }
+    f(pr, pi);
+    let e1 = e0,
+      ac = 0;
+    const d = new Float32Array(Lmax + 1);
+    d[0] = 1;
+    for (let L = 1; L <= Lmax; L++) {
+      e1 += (x[o + L + W - 1] || 0) ** 2 - x[o + L - 1] ** 2;
+      const v = Math.max(0, e0 + e1 - (2 * pr[L]) / N);
+      ac += v;
+      d[L] = ac > 0 ? (v * L) / ac : 1;
+    }
+    const c = [];
+    for (let L = Lmin; L < Lmax; L++)
+      if (d[L] < 0.6 && d[L] < d[L - 1] && d[L] <= d[L + 1]) {
+        const p = (0.5 * (d[L - 1] - d[L + 1])) / (d[L - 1] - 2 * d[L] + d[L + 1] || 1),
+          m = 69 + 12 * Math.log2(SR / (L + p) / 440) - cents / 100,
+          b = Math.round((m - B0) * 5);
+        // un período doble también encaja: por eso se cobra un poco a los graves
+        if (b >= 0 && b < NB) {
+          const h = Math.round(L / 2),
+            m2 = h > Lmin ? Math.min(d[h - 1], d[h], d[h + 1]) : 1;
+          c.push([b, d[L] + 0.00025 * L + (m2 < d[L] + 0.16 ? 0.08 : 0)]);
+        }
+      }
+    cand.push(c.sort((a, b) => a[1] - b[1]).slice(0, 6));
+    if (q % 2000 === 0) avisa((0.7 * q) / nf);
+  }
+  const or = [...ene].sort((a, b) => a - b),
+    piso = Math.max(1e-7, 0.012 * or[Math.floor(nf * 0.95)]);
+  // camino más creíble entre candidatos y silencio
+  let D = [[-1, 0]],
+    bk = [];
+  for (let q = 0; q < nf; q++) {
+    const call = ene[q] < piso,
+      est = [[-1, call ? 0 : 0.42], ...(call ? [] : cand[q])];
+    const N1 = est.map(([b, c]) => {
+      let m = 1e9,
+        z = 0;
+      D.forEach(([a, v], i) => {
+        const t = a < 0 && b < 0 ? 0 : a < 0 || b < 0 ? 0.18 : Math.min(0.9, 0.028 * Math.abs(a - b));
+        if (v + t < m) {
+          m = v + t;
+          z = i;
+        }
+      });
+      return [b, m + c, z];
+    });
+    bk.push(N1);
+    D = N1.map(([b, v]) => [b, v]);
+  }
+  let k = D.reduce((m, e, i) => (e[1] < D[m][1] ? i : m), 0);
+  const alt = new Float32Array(nf);
+  for (let q = nf - 1; q >= 0; q--) {
+    alt[q] = bk[q][k][0] < 0 ? 0 : B0 + bk[q][k][0] / 5;
+    k = bk[q][k][2];
+  }
+  avisa(0.85);
+  // de la curva a las notas: cada cuadro elige semitono, y cambiar de nota cuesta
+  const esc = tono && (tono.m ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map(v => (v + tono.r) % 12),
+    cort = new Set(cortes.map(t => Math.round(t * fps))),
+    not = [];
+  let i = 0;
+  while (i < nf) {
+    if (!alt[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < nf && (alt[j] || (alt[j + 1] && alt[j + 2]))) j++;
+    // tramo cantado [i, j)
+    let lo = 200,
+      hi = 0;
+    for (let q = i; q < j; q++)
+      if (alt[q]) {
+        lo = Math.min(lo, alt[q]);
+        hi = Math.max(hi, alt[q]);
+      }
+    lo = Math.floor(lo) - 1;
+    const K = Math.ceil(hi) + 1 - lo + 1;
+    let V = new Float32Array(K);
+    const Bk = [];
+    for (let q = i; q < j; q++) {
+      let m = 0;
+      for (let z = 1; z < K; z++) if (V[z] < V[m]) m = z;
+      const sal = V[m] + (cort.has(q) || cort.has(q - 1) || cort.has(q + 1) ? 0.9 : 3.2),
+        U = new Float32Array(K),
+        b = new Uint8Array(K);
+      for (let z = 0; z < K; z++) {
+        const q0 = V[z] <= sal;
+        U[z] = q0 ? V[z] : sal;
+        b[z] = q0 ? z : m;
+        const n = lo + z;
+        if (alt[q]) U[z] += Math.min(1.2, Math.abs(alt[q] - n) ** 1.4) + (esc && !esc.includes(((n % 12) + 12) % 12) ? 0.1 : 0);
+      }
+      V = U;
+      Bk.push(b);
+    }
+    let z = V.reduce((m, v, q) => (v < V[m] ? q : m), 0);
+    const ruta = new Int16Array(j - i);
+    for (let q = j - i - 1; q >= 0; q--) {
+      ruta[q] = lo + z;
+      z = Bk[q][z];
+    }
+    let a = i;
+    for (let q = i + 1; q <= j; q++) {
+      // también corta la misma nota cuando empieza otra palabra
+      const pal = q < j && q - a > 0.1 * fps && cort.has(q);
+      if (q === j || ruta[q - i] !== ruta[a - i] || pal) {
+        if (q - a >= 0.075 * fps) not.push({ t: a / fps, z: q / fps, m: ruta[a - i] });
+        else if (not.length && a / fps - not[not.length - 1].z < 0.03) not[not.length - 1].z = q / fps;
+        a = q;
+      }
+    }
+    i = j;
+  }
+  // el comienzo se acomoda al cuarto de pulso más cercano, si está cerca
+  const reja = t => {
+    if (pul.length < 2) return t;
+    let q = 0,
+      h = pul.length - 1;
+    while (q < h) {
+      const m = (q + h + 1) >> 1;
+      pul[m] <= t ? (q = m) : (h = m - 1);
+    }
+    const p = (pul[q + 1] ?? pul[q] + (pul[q] - pul[q - 1])) - pul[q],
+      r = pul[q] + (Math.round(((t - pul[q]) / p) * 4) / 4) * p;
+    return Math.abs(r - t) < 0.09 ? r : t;
+  };
+  const cen = W / 2 / SR; // la altura medida corresponde al centro de la ventana
+  const o = not.map(n => ({ t: reja(n.t + cen), z: n.z + cen, m: n.m }));
+  // un salto suelto de octava entre notas vecinas es error de oído, no canto
+  const oi = o.map(n => ({ ...n }));
+  o.forEach((n, q) => {
+    const v = oi
+      .slice(Math.max(0, q - 4), q + 5)
+      .filter(w => w.t !== n.t && Math.abs(w.t - n.t) < 2.5)
+      .map(w => w.m);
+    if (v.length < 4 || n.z - n.t > 0.45) return;
+    v.sort((a, b) => a - b);
+    const m = v[v.length >> 1];
+    if (Math.abs(n.m - m) >= 9) n.m += 12 * Math.round((m - n.m) / 12);
+  });
+  avisa(1);
+  return o
+    .map((n, q) => ({ t: +n.t.toFixed(3), d: +(Math.min(n.z, o[q + 1]?.t ?? 1e9) - n.t).toFixed(3), m: n.m }))
+    .filter(n => n.d > 0.05);
+}
 // Cambia el tono sin cambiar la duración: estira con WSOLA y vuelve a muestrear
 function cambiarTono(chs, sr, semis, avisa = () => {}) {
   const r = 2 ** (semis / 12),
@@ -736,7 +1005,8 @@ if (typeof importScripts === 'function')
     const { id, op, x, chs, sr, semis } = e.data,
       avisa = p => postMessage({ id, p });
     try {
-      if (op === 'analizar') postMessage({ id, ok: analizar(x, avisa) });
+      if (op === 'analizar') postMessage({ id, ok: analizar(x, avisa, e.data.act) });
+      else if (op === 'melodia') postMessage({ id, ok: melodia(x, e.data.o, avisa) });
       else if (op === 'alinear') postMessage({ id, ok: alinear(x, e.data.ls, avisa, e.data.pal) });
       else {
         const b = wav(cambiarTono(chs, sr, semis, avisa), sr);
@@ -746,4 +1016,4 @@ if (typeof importScripts === 'function')
       postMessage({ id, error: String(err.message || err) });
     }
   };
-else if (typeof module !== 'undefined') module.exports = { analizar, alinear, cambiarTono, wav, SR };
+else if (typeof module !== 'undefined') module.exports = { analizar, melodia, alinear, cambiarTono, wav, SR };

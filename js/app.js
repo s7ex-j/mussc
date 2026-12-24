@@ -246,11 +246,8 @@
         const u = out[out.length - 1];
         if (!u || u.p !== p) out.push({ p, n: bs[p].n, t });
       }
-    if (out.length < 2 && o.t.length) {
-      out = [];
-      for (let k = o.unos[0] < 0 ? 1 : 0, n = k + 1, b = o.unos[k]; b < o.t.length; k += 8, n += 8, b = o.unos[k])
-        out.push({ n: `Compás ${n}`, t: b ? o.t[b] : 0 });
-    }
+    // sin letra ni partes escritas no hay nada que nombrar: la barra de abajo es solo el tiempo
+    if (out.length < 2 || !c.ls.some(l => l.s || (l.x && !M.soloAcordes(l)))) out = [];
     if (out[0]) out[0].t = 0;
     out.forEach((x, i) => (x.z = out[i + 1]?.t ?? fin));
     return (o.mapa = out);
@@ -439,7 +436,7 @@
     return out;
   }
   // Vista por compases, como un cifrado: barra, acorde donde cambia y una raya por cada pulso que se sostiene
-  function compases(c) {
+  function compases(c, prac) {
     const o = rejilla(c);
     if (!o.t.length) return '<p>Para ver los compases, la canción necesita audio o tiempos.</p>';
     let act = null,
@@ -458,7 +455,7 @@
         if (e) act = e;
         cel +=
           q >= 0 && q < o.t.length
-            ? `<button class="cel${e ? ' nue' : ''}${e?.x.d ? ' d' : ''}" id="b${q}" data-a="aqui" data-t="${o.t[q]}"${e ? '' : ' tabindex="-1" aria-hidden="true"'}>${e ? esc(txt(c, M.leer(act.x.c))) : '/'}</button>`
+            ? `<button class="cel${e ? ' nue' : ''}${e?.x.d ? ' d' : ''}" ${prac ? `data-q="${q}" data-p` : `id="b${q}" data-a`}="aqui" data-t="${o.t[q]}"${e ? '' : ' tabindex="-1" aria-hidden="true"'}>${e ? esc(txt(c, M.leer(act.x.c))) : '/'}</button>`
             : '<span class="cel"></span>';
       }
       let tit = '';
@@ -467,7 +464,7 @@
         im++;
       }
       num++;
-      h += `<div class="med${tit ? ' ini' : ''}">${tit && !/^Compás/.test(tit) ? `<h3>${esc(tit)}</h3>` : ''}<small>${num}</small><div class="cels">${cel}</div><p>${
+      h += `<div class="med${tit ? ' ini' : ''}">${tit ? `<h3>${esc(tit)}</h3>` : ''}<small>${num}</small><div class="cels">${cel}</div><p>${
         esc(
           o.pal
             .filter(p => p.t >= a - 0.12 && p.t < z - 0.12)
@@ -485,6 +482,13 @@
       g = M.grado(a0, tonoC(c)),
       d = P.instr === 'voz' ? '' : diag(a);
     return `<div class="tj ${cl}"><div><b>${esc(txt(c, a0))}</b><span>${notasDe(a, M.moverTono(tonoC(c), giro(c)))}</span></div>${d}</div>`;
+  };
+  let bM = -9;
+  const pulsa = (c, p) => {
+    const o = rejilla(c),
+      b = busca(o.t, p + 0.03);
+    if (b !== bM && R.toca && b >= 0 && b === bM + 1) A.suena(o.unos.includes(b) ? 91 : 84, 0, 0.07, 0.22);
+    bM = b;
   };
   // Escenario: lo que suena ahora, lo que viene, el pulso y la frase
   let esc0 = {};
@@ -656,7 +660,21 @@
   const au = new Audio();
   au.preservesPitch = true;
   au.preload = 'auto';
-  const R = { id: null, audio: false, yt: false, toca: false, pos: 0, at: 0, vel: 1, semis: 0, linea: -1, j: -2, sig: null };
+  const R = {
+    id: null,
+    audio: false,
+    yt: false,
+    toca: false,
+    pos: 0,
+    at: 0,
+    vel: 1,
+    semis: 0,
+    mez: 'todo',
+    dx: 0,
+    linea: -1,
+    j: -2,
+    sig: null,
+  };
   const pos = () =>
     R.sig
       ? R.toca
@@ -685,12 +703,28 @@
     if (R.id === c.id) return;
     parar();
     if (R.yt) Video.cerrar();
-    Object.assign(R, { id: c.id, audio: false, yt: false, bucle: null, pos: 0, semis: 0, linea: -1, j: -2, fin: finC(c) });
+    Object.assign(R, {
+      id: c.id,
+      audio: false,
+      yt: false,
+      bucle: null,
+      pos: 0,
+      semis: 0,
+      mez: 'todo',
+      hecho: 'todo',
+      voz: null,
+      dx: 0,
+      linea: -1,
+      j: -2,
+      fin: finC(c),
+    });
     au.removeAttribute('src');
     const b = c.ejemplo ? null : await D.audio.dame(c.id);
     if (R.id !== c.id) return;
     if (b) {
       R.audio = true;
+      R.voz = await D.audio.dame(c.id + ':voz');
+      if (R.id !== c.id) return;
       fuente(b);
       pinta();
       await afinar(c);
@@ -739,24 +773,46 @@
     return d > 6 ? d - 12 : d;
   };
   async function afinar(c) {
-    const d = difAudio(c);
-    if (!R.audio || R.semis === d) return;
+    const d = M.mod2(difAudio(c) + R.dx + 5, 12) - 5,
+      m = R.voz ? R.mez : 'todo',
+      k = d + m;
+    if (!R.audio || (R.semis === d && R.hecho === m)) return;
     R.semis = d;
-    const b = await D.audio.dame(c.id);
-    if (!b) return;
-    if (!d) return fuente(b);
+    R.hecho = m;
+    const b = await D.audio.dame(c.id),
+      sigue = () => R.id === c.id && R.semis + R.hecho === k;
+    if (!b || !sigue()) return;
+    if (!d && m === 'todo') return fuente(b);
     try {
-      aviso('Cambiando el tono del audio…', 0);
-      const w = await A.tono(b, d, p => {
-        if (R.semis === d) aviso(`Cambiando el tono del audio… ${Math.round(p * 100)} %`, 0);
-      });
-      if (R.id === c.id && R.semis === d) {
+      let w = b;
+      if (m !== 'todo') {
+        aviso('Preparando el audio…', 0);
+        w = await A.mezcla(b, R.voz, m);
+        if (!sigue()) return;
+      }
+      if (d) {
+        aviso('Cambiando el tono del audio…', 0);
+        w = await A.tono(w, d, p => {
+          if (sigue()) aviso(`Cambiando el tono del audio… ${Math.round(p * 100)} %`, 0);
+        });
+      }
+      if (sigue()) {
         fuente(w);
-        aviso('El audio ya suena en ' + nt(tonoGrupo(c)));
+        aviso(
+          d
+            ? 'El audio ya suena en ' + nt(M.moverTono(tonoGrupo(c), R.dx))
+            : { baja: 'Voz más baja.', sin: 'Sin voz.', solo: 'Solo la voz.' }[m],
+          3000,
+        );
       }
     } catch {
+      if (!sigue()) return;
       R.semis = 0;
-      aviso('No se pudo cambiar el tono del audio. Los acordes sí cambiaron.');
+      R.hecho = R.mez = 'todo';
+      fuente(b);
+      aviso(
+        d ? 'No se pudo cambiar el tono del audio. Los acordes sí cambiaron.' : 'No se pudo mezclar el audio en este equipo.',
+      );
     }
   }
   function tocar() {
@@ -813,7 +869,8 @@
       b.innerHTML = ic(R.toca ? 'pause' : 'play');
       b.setAttribute('aria-label', R.toca ? 'Pausa' : 'Tocar');
     });
-  let latido = 0;
+  let latido = 0,
+    arr = false; // arrastrando la línea de tiempo
   function paso() {
     requestAnimationFrame(paso);
     const c = R.id && cancion(R.id);
@@ -842,12 +899,21 @@
       R.pos = R.fin;
       botones();
     }
+    const lt = $('#linT');
+    if (lt && !arr) {
+      lt.value = p;
+      lt.style.setProperty('--p', (100 * Math.max(0, p)) / +lt.max + '%');
+    }
     const h = $('#cab1');
     if (h) h.style.left = Math.min(100, (100 * Math.max(0, p)) / finC(c)) + '%';
     const tt = $('#tt');
     if (tt) {
       const s = con || R.audio || R.yt ? seg(p) + ' / ' + seg(finC(c)) : '';
       if (tt.textContent !== s) tt.textContent = s;
+    }
+    if (!$('#practica').hidden) {
+      if (P.metro) pulsa(c, p);
+      return;
     }
     const k = ch ? ch.i * 1000 + ch.j + (ch.t || 0) / 1e4 : -1;
     if (R.bucle && R.bucle[1] && R.toca && !R.sig && p + (P.ajuste || 0) >= R.bucle[1]) ir(R.bucle[0]);
@@ -988,7 +1054,7 @@
   <div id="ahoja" style="--fs:${P.fs}px;--k:${P.fs / 26}">${hoja(c)}</div>
   <div class="aba">${unido ? `<b class="fila">${ic('radio')}Siguiendo a quien guía</b>` : `${bi('chevron-left', 'Línea anterior', 'data-a="lin" data-d="-1"')}<button class="f play" data-a="tocar"></button>${bi('chevron-right', 'Línea siguiente', 'data-a="lin" data-d="1"')}${puede(c) || c.ejemplo ? `<div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(tonoGrupo(c))}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div>` : ''}`}
   <span class="g"></span>${guia && n >= 0 && ls[n + 1] ? `<button class="f" data-a="otra" data-id="${esc(ls[n + 1])}">Sigue: ${esc(cancion(ls[n + 1])?.titulo || 'otra')}${ic('skip-forward')}</button>` : ''}${guia ? `<b class="fila">${ic('radio')}En vivo</b>` : ''}
-  <button data-a="ajuste">${ic('timer')}Desfase</button><button data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div>`;
+  ${unido || guia ? '' : `<button data-a="practicar">${ic('hand')}Practicar</button>`}${bLleno()}<button data-a="ajuste">${ic('timer')}Desfase</button><button data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div>`;
     if (mismo && sc) $('#ahoja').scrollTop = sc;
     else
       setTimeout(() => {
@@ -1030,6 +1096,25 @@
       }
     } catch {}
   }
+  // Pantalla completa: en el navegador, si la permite; en la app, ocultando las barras de Android
+  let lleno = false;
+  const puedeLleno = () => (window.Equipo ? !!Equipo.completa : !!document.documentElement.requestFullscreen);
+  const bLleno = () => (puedeLleno() ? bi('maximize', 'Pantalla completa', `data-a="lleno" aria-pressed="${lleno}"`) : '');
+  async function llena(si) {
+    if (window.Equipo) {
+      Equipo.completa?.(si);
+      lleno = si;
+    } else
+      try {
+        si ? await document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : await document.exitFullscreen();
+      } catch {}
+    marcaLl();
+  }
+  const marcaLl = () => document.querySelectorAll('[data-a=lleno]').forEach(b => b.setAttribute('aria-pressed', lleno));
+  document.addEventListener('fullscreenchange', () => {
+    lleno = !!document.fullscreenElement;
+    marcaLl();
+  });
   // Girar el teléfono con una canción abierta lleva directo al atril
   cel.addEventListener(
     'change',
@@ -1179,7 +1264,7 @@
         vs = P.vista === 'compases' && tp ? 'compases' : 'letra',
         K = tonoGrupo(c);
       const dato = (t, v, x = '') => `<div class="dato"><small>${t}</small><b>${v}</b>${x}</div>`;
-      return `<header class="enc"><a class="bt red" href="#canciones" aria-label="Volver a canciones">${ic('chevron-left')}</a><span class="cr"></span><button data-a="practicar">${ic('hand')}<span>Practicar</span></button><button data-a="partitura">${ic('file-music')}<span>Partitura</span></button>${c.grupo && ed ? `<button data-a="guiar" data-id="${esc(c.id)}">${ic('radio')}<span>En vivo</span></button>` : ''}<button class="f" data-a="atril">${ic('maximize')}<span>Atril</span></button>${ed ? bi('ellipsis', 'Más opciones', 'data-a="menuC"') : ''}</header>
+      return `<header class="enc"><a class="bt red" href="#canciones" aria-label="Volver a canciones">${ic('chevron-left')}</a><span class="cr"></span><button data-a="practicar">${ic('hand')}<span>Practicar</span></button><button data-a="partitura">${ic('file-music')}<span>Partitura</span></button>${c.grupo && ed ? `<button data-a="guiar" data-id="${esc(c.id)}">${ic('radio')}<span>En vivo</span></button>` : ''}<button class="f" data-a="atril">${ic('list-music')}<span>Atril</span></button>${bLleno()}${ed ? bi('ellipsis', 'Más opciones', 'data-a="menuC"') : ''}</header>
     <div class="mesa"><article class="papel">
       <div class="tit"><div class="cr"><h1>${esc(c.titulo)}</h1><p>${esc([c.artista, c.original && c.original !== M.nombreTono(K) && 'original en ' + c.original].filter(Boolean).join(', '))}</p></div><dl><div><dt>Tono</dt><dd>${nt(K)}</dd></div><div><dt>Pulso</dt><dd>${c.bpm || '–'}</dd></div><div><dt>Compás</dt><dd>${o.comp}/4</dd></div>${capo(c) ? `<div><dt>Capo</dt><dd>${capo(c)}</dd></div>` : ''}</dl></div>
       ${banda(c)}${avisoN}${
@@ -1195,7 +1280,22 @@
       ${vs === 'compases' ? compases(c) : c.ls.length ? hoja(c) : R.yt ? '' : nota('file-text', 'Esta canción todavía no tiene hoja.', ed ? '<button class="f" data-a="letra">Poner letra o acordes</button>' : '')}
     </article>
     <aside class="panel">${tp ? `<section id="esc" aria-label="Lo que suena ahora"><div id="esA"></div><div class="sgte"><small>Sigue <b id="falta"></b></small><div id="esS"></div></div><div class="pulsos" aria-hidden="true">${Array.from({ length: o.comp }, (_, n) => `<i>${n + 1}</i>`).join('')}</div><p class="ncom">Compás <b id="nCom">–</b></p></section>` : ''}
-      <section class="pan aj"><div class="aj1"><span>Tono</span><div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(K)}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div></div>
+      ${
+        R.audio && R.id === c.id
+          ? R.voz
+            ? `<section class="pan mz"><h2>Qué quieres oír</h2><div class="segm" role="group" aria-label="Qué quieres oír">${[
+                ['todo', 'Todo'],
+                ['baja', 'Voz baja'],
+                ['sin', 'Sin voz'],
+                ['solo', 'Solo voz'],
+              ]
+                .map(([k, t]) => `<button data-a="mezcla" data-k="${k}" aria-pressed="${R.mez === k}">${t}</button>`)
+                .join('')}</div></section>`
+            : fondo
+              ? ''
+              : `<section class="pan mz"><button data-a="separar">${ic('git-compare')}<span>Separar voz e instrumentos</span></button></section>`
+          : ''
+      }<section class="pan aj"><div class="aj1"><span>Tono</span><div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(K)}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div></div>
       <label class="aj1"><span>Toco</span><select id="instr">${Object.entries(M.INSTR)
         .map(([k, x]) => `<option value="${k}" ${k === P.instr ? 'selected' : ''}>${x.n}</option>`)
         .join('')}</select></label>
@@ -1313,8 +1413,10 @@
     $('#video').hidden = !(R.yt && c && (rutaId() === c.id || !atril.hidden));
     if (!ver) return;
     const mp = mapa(c),
-      tot = finC(c) || 1;
-    d.innerHTML = `<div class="tr"><button class="f play" data-a="tocar"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-a="salta" data-d="-5"')}<span id="tt"></span></div><div id="mapa">${mp.map((x, i) => `<button class="secc" data-a="aqui" data-t="${x.t}" style="flex:${Math.max(0.02, (x.z - x.t) / tot)} 0 auto"><i></i><span>${esc(x.n)}</span><small>${seg(x.t)}</small></button>`).join('') || '<p class="sua">Sin tiempos: avanza tocando cada línea en el atril.</p>'}</div><div class="tr"><button data-a="bucleS" aria-pressed="${!!R.bucle}">${ic('repeat')}<span>${R.bucle ? 'Repitiendo' : 'Repetir parte'}</span></button></div>`;
+      tot = finC(c) || 1,
+      hay = linT(c).length || R.audio || R.yt || c.det,
+      bu = R.bucle;
+    d.innerHTML = `<div class="tr"><button class="f play" data-a="tocar"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-a="salta" data-d="-5"')}<span id="tt"></span></div><div id="mapa">${mp.map((x, i) => `<button class="secc" data-a="aqui" data-t="${x.t}" style="flex:${Math.max(0.02, (x.z - x.t) / tot)} 0 auto"><i></i><span>${esc(x.n)}</span><small>${seg(x.t)}</small></button>`).join('') || (hay ? `<input type="range" class="linea" id="linT" min="0" max="${tot.toFixed(1)}" step="0.1" value="0" aria-label="Momento de la canción" style="--a:${bu ? (100 * bu[0]) / tot : 0}%;--z:${bu?.[1] ? (100 * bu[1]) / tot : bu ? (100 * bu[0]) / tot + 0.4 : 0}%">` : '<p class="sua">Sin tiempos: avanza tocando cada línea en el atril.</p>')}</div><div class="tr"><button data-a="${mp.length ? 'bucleS' : 'bucle'}" aria-pressed="${!!bu}">${ic('repeat')}<span>${bu ? (mp.length || bu[1] ? 'Repitiendo' : 'Marcar el final') : mp.length ? 'Repetir parte' : 'Repetir desde aquí'}</span></button></div>`;
     botones();
     esc0 = { b: -9 };
   }
@@ -1492,7 +1594,10 @@
         7000,
       );
       ve('c-' + c.id);
-      if (g) pideCompleto(c);
+      if (g) {
+        pideCompleto(c);
+        compasea(c, blob);
+      }
     } catch (e) {
       trabajo = null;
       aviso(ERR[e.message] || 'No pude leer ese archivo de audio. Prueba con un MP3, M4A o WAV.', 7000);
@@ -1509,11 +1614,81 @@
     letra: 'Escuchando la letra',
   };
   const banda = c =>
-    fondo?.id === c.id
-      ? `<div class="trab fon">${ic('captions')}<div><b id="foT">${esc(fondo.t)}</b><div class="barra"><i id="foP" style="width:${100 * fondo.p}%"></i></div><small>Puedes ir viendo los acordes. No cierres la app hasta que termine.</small></div></div>`
-      : '';
+    afina?.id === c.id && fondo?.id !== c.id
+      ? `<div class="trab fon">${ic('clock')}<div><b>Ubicando los compases</b><div class="barra"><i id="afP" style="width:${100 * afina.p}%"></i></div><small>Ya puedes tocar: los compases se acomodan solos al terminar.</small></div></div>`
+      : fondo?.id === c.id
+        ? `<div class="trab fon">${ic('captions')}<div><b id="foT">${esc(fondo.t)}</b><div class="barra"><i id="foP" style="width:${100 * fondo.p}%"></i></div><small>Puedes ir viendo los acordes. No cierres la app hasta que termine.</small></div></div>`
+        : '';
   const celular = () =>
     /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 2 && !matchMedia('(pointer: fine)').matches);
+  // Vuelve a ubicar los compases con una red que oye dónde cae el «uno». Corre sola después de los acordes
+  let afina = null; // { id, p }
+  async function compasea(c0, b) {
+    const id = c0.id,
+      antes = JSON.stringify(c0.ls),
+      yo = (afina = { id, p: 0 });
+    if (rutaId() === id) pinta();
+    const act = await A.compas(b, p => {
+      yo.p = p;
+      const e = $('#afP');
+      if (e && afina === yo) e.style.width = 100 * p + '%';
+    });
+    const c = cancion(id);
+    if (act && c && !c.completa && fondo?.id !== id) {
+      const det = await A.analizar(b, () => {}, null, act).catch(() => null);
+      if (det && !c.completa && fondo?.id !== id) {
+        const igual = c.auto && JSON.stringify(c.ls) === antes;
+        c.det = det;
+        c.compas = det.compas;
+        c.bpm = det.bpm;
+        if (igual) {
+          c.ls = M.boceto(det);
+          c.tono = det.tono;
+        }
+        await guarda(c);
+      }
+    }
+    if (afina === yo) afina = null;
+    if (rutaId() === id && !dlg.open && !bor && !marca) atril.hidden && $('#practica').hidden ? pinta() : dock();
+  }
+  // A pedido, en una canción ya terminada: cambia solo los compases y pulsos, sin tocar letra ni acordes
+  async function reubica(c, b) {
+    aviso('Ubicando los compases…', 0);
+    const act = await A.compas(b, p => aviso(`Ubicando los compases… ${Math.round(100 * p)} %`, 0)),
+      det = act && (await A.analizar(b, () => {}, null, act).catch(() => null));
+    if (!det) return aviso('No se pudo. La primera vez hace falta internet para descargar 10 MB.', 6000);
+    c.det = { ...c.det, pulsos: det.pulsos, unos: det.unos, fase: det.fase, compas: det.compas };
+    c.compas = det.compas;
+    await guarda(c);
+    pinta();
+    aviso('Compases ubicados de nuevo.');
+  }
+  const sinMemoria = n =>
+    n
+      ? 'Este teléfono no tiene memoria suficiente para hacerlo.'
+      : 'El navegador de un celular no tiene memoria suficiente para hacerlo. La app para Android sí puede.';
+  const APK = 'https://github.com/s7ex-j/sala-de-ensayo/releases/latest';
+  // Separar la voz sin buscar la letra: 40 MB en vez de 711
+  async function pideSeparar(c) {
+    if (fondo) return aviso('Ya estoy escuchando una canción. Espera a que termine.');
+    const n = await A.nativo(),
+      vieja = n && !Equipo.oidoSepara,
+      web = !n && celular(),
+      va = n ? n.ok && !vieja : !web,
+      mb = n ? (n.sep ?? 40) : await A.falta(true);
+    if (va && !mb) return completo(c, true);
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Separar voz e instrumentos</h2>${
+      va
+        ? `<p>Sirve para ensayar sin la voz, oír solo la voz, sacar la melodía y acertar más con los acordes. La canción no sale de este equipo.</p><p><b>Hay que descargar ${mb} MB una sola vez.</b></p><div class="fila"><button class="f" value="si">Descargar y separar</button><button value="no">Ahora no</button></div>`
+        : `<p>${vieja ? 'Para esto hace falta la versión nueva de la app.' : sinMemoria(n)}</p><div class="fila">${vieja || web ? `<a class="bt f" href="${APK}" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Cerrar</button></div>`
+    }</form>`;
+    dlg.onclose = () => {
+      dlg.onclose = null;
+      if (dlg.returnValue === 'si') completo(c, true);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+  }
   // Pregunta una sola vez: descarga y trabajo corren por cuenta de este equipo
   async function pideCompleto(c) {
     if (fondo) return aviso('Ya estoy escuchando una canción. Espera a que termine.');
@@ -1522,7 +1697,7 @@
       mb = n ? n.mb : (await A.falta()) || 0;
     if (P.oido === 'si' && !mb && (!n || n.ok)) return completo(c);
     const puede_ = n ? n.ok : !web;
-    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Sacar la letra y afinar los acordes</h2>
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Sacar la letra, la melodía y afinar los acordes</h2>
       ${
         puede_
           ? `<p>Este equipo separa la voz de los instrumentos y escribe la letra con sus acordes encima. Tu canción no sale de aquí, y los demás del grupo reciben la hoja lista sin descargar nada.</p>
@@ -1531,17 +1706,17 @@
       ${n && n.gb < 5.2 ? `<p class="aviso1">Este teléfono tiene ${Math.round(n.gb)} GB de memoria: puede tardar bastante o quedarse corto. Cierra las otras apps.</p>` : ''}
       <p class="sua">Tarda unos minutos y usa bastante batería. Deja la app abierta.</p>
       <div class="fila"><button class="f" value="si">${mb ? 'Descargar y analizar' : 'Analizar'}</button><button value="no">Solo acordes</button></div>`
-          : `<p>${
-              n
-                ? 'Este teléfono no tiene memoria suficiente para hacerlo.'
-                : 'El navegador de un celular no tiene memoria suficiente para hacerlo. La app para Android sí puede.'
-            } Basta con que lo haga una persona del grupo, desde un teléfono con más memoria o una computadora: a los demás les llega la hoja lista.</p>
-      <div class="fila">${web ? `<a class="bt f" href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Seguir con los acordes</button></div>`
+          : `<p>${sinMemoria(
+              n,
+            )} Basta con que lo haga una persona del grupo, desde un teléfono con más memoria o una computadora: a los demás les llega la hoja lista.</p>
+      <div class="fila">${web ? `<a class="bt f" href="${APK}" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Seguir con los acordes</button></div>`
       }
+      ${puede_ && !(n && !Equipo.oidoSepara) ? `<button value="sep" class="lin">Sin letra: solo separar voz e instrumentos y afinar los acordes (${n ? (n.sep ?? 40) : '40'} MB)</button>` : ''}
       <button value="lig" class="lin">Usar la versión ligera: unos 80 MB, con más errores</button></form>`;
     dlg.onclose = () => {
       dlg.onclose = null;
       if (dlg.returnValue === 'lig') return detLetra();
+      if (dlg.returnValue === 'sep') return completo(c, true);
       if (dlg.returnValue !== 'si') return;
       P.oido = 'si';
       guardaP();
@@ -1550,7 +1725,7 @@
     dlg.returnValue = '';
     dlg.showModal();
   }
-  async function completo(c0) {
+  async function completo(c0, solo) {
     if (fondo) return;
     const id = c0.id,
       { b, off } = await audioDe(c0);
@@ -1569,11 +1744,16 @@
     };
     let err = null;
     try {
-      const { oido, aco } = await A.escucha(b, d =>
-        pon((ETAPA[d.fase] || '') + (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''), d.p),
+      const { oido, aco, voz } = await A.escucha(
+        b,
+        d => pon((ETAPA[d.fase] || '') + (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''), d.p),
+        solo,
       );
+      if (voz && !off) await D.audio.pon(id + ':voz', voz);
+      pon('Ubicando los compases', 0);
+      const act = await A.compas(b, p => fondo && pon('Ubicando los compases', p));
       pon('Buscando los acordes sin la voz encima', 0.1);
-      const det = await A.analizar(b, p => pon('Buscando los acordes sin la voz encima', p), aco),
+      const det = await A.analizar(b, p => pon('Buscando los acordes sin la voz encima', p), aco, act),
         corre = o => {
           if (!off) return;
           const n = det.pulsos.filter(t => t < off).length;
@@ -1582,12 +1762,28 @@
           det.unos = det.unos.map(u => u - n).filter(u => u >= 0);
           det.fase = det.unos[0] || 0;
           det.dur -= off;
-          for (const p of o) for (const t of p) for (const w of t) ((w[1] -= off), (w[2] -= off));
+          for (const p of o || []) for (const t of p) for (const w of t) ((w[1] -= off), (w[2] -= off));
         };
       const c = cancion(id);
       if (!c) throw new Error('fue');
       const mia = !c.auto || JSON.stringify(c.ls) !== antes;
-      if (mia && c.ls.some(l => l.x && !M.soloAcordes(l))) {
+      if (voz) {
+        pon('Sacando la melodía', 0);
+        const pal = (oido?.[2] || oido?.[0] || []).flat().map(w => w[1]),
+          ns = await A.melodia(voz, { pulsos: det.pulsos, cents: det.cents, tono: M.leerTono(det.tono), cortes: pal }, p =>
+            pon('Sacando la melodía', p),
+          ).catch(() => []);
+        c.mel = ns.length > 7 ? ns.map(n => [+(n.t - off).toFixed(2), +n.d.toFixed(2), n.m]).filter(n => n[0] >= 0) : null;
+      }
+      if (solo) {
+        corre();
+        anota(c);
+        c.det = det;
+        if (!mia) {
+          c.tono = det.tono;
+          c.ls = M.boceto(det);
+        }
+      } else if (mia && c.ls.some(l => l.x && !M.soloAcordes(l))) {
         // la hoja la escribió alguien: se respeta y solo se corrigen sus tiempos con la voz
         const pal = oido[0]
             .flat()
@@ -1622,7 +1818,7 @@
       }
       c.bpm = det.bpm;
       c.compas = det.compas;
-      c.completa = 1;
+      if (!solo) c.completa = 1;
       await guarda(c);
       if (R.id === id) R.id = null;
       if (rutaId() === id) await cargar(c);
@@ -1634,7 +1830,9 @@
     if (rutaId() === id || !err) pinta();
     aviso(
       !err
-        ? 'Listo: letra, acordes y compases. Lo que tiene línea de puntos se oyó con duda; tócalo para corregirlo.'
+        ? solo
+          ? 'Listo: ya puedes elegir qué oír, y la melodía está en Practicar.'
+          : 'Listo: letra, acordes y compases. Lo que tiene línea de puntos se oyó con duda; tócalo para corregirlo.'
         : err === 'nada'
           ? 'No oí voz en esta canción. Los acordes ya están afinados.'
           : err === 'memoria'
@@ -2356,6 +2554,14 @@
       guardaP();
       pinta();
     },
+    lleno: () => llena(!lleno),
+    mezcla: e => {
+      const c = cancion(R.id);
+      R.mez = e.dataset.k;
+      document.querySelectorAll('[data-a=mezcla]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === R.mez));
+      afinar(c);
+    },
+    separar: () => pideSeparar(actual()),
     aqui: e => {
       R.libre = false;
       mano = 0;
@@ -2364,6 +2570,11 @@
     },
     detLetra,
     todo: () => pideCompleto(actual()),
+    compasear: async () => {
+      const c = actual(),
+        { b, off } = await audioDe(c);
+      if (b && !off) reubica(c, b);
+    },
     dudosa,
     oirVideo,
     salta: e => ir(pos() + +e.dataset.d),
@@ -2411,6 +2622,14 @@
           'data-a="todo"',
           'Saca la letra o corrige tiempos y estrofas',
         ],
+        au1 &&
+          !R.voz && [
+            'git-compare',
+            'Separar voz e instrumentos',
+            'data-a="separar"',
+            'Para ensayar sin la voz y sacar la melodía',
+          ],
+        au1 && c.det && ['clock', 'Volver a ubicar los compases', 'data-a="compasear"'],
         au1 &&
           c.ls.some(l => l.x) &&
           M.acordes(c.ls).length > 3 && [
@@ -2556,12 +2775,10 @@
       pinta();
     },
     practicar: () => {
-      parar();
-      Practica.abrir(actual());
+      Practica.abrir(actual(), P.instr === 'quena' || P.instr === 'zampona' ? 'melodia' : 'acordes');
     },
     partitura: () => {
-      parar();
-      Practica.partitura(actual());
+      Practica.abrir(actual(), 'partitura');
     },
     subirP: e => {
       const h = $('#fPar');
@@ -2765,6 +2982,7 @@
       parar();
       if (await D.borrar(c)) {
         D.audio.quita(c.id);
+        D.audio.quita(c.id + ':voz');
         R.id = null;
         ve('canciones');
         aviso('Canción eliminada');
@@ -3019,6 +3237,10 @@
     gD: 'desc',
   };
   document.addEventListener('input', e => {
+    if (e.target.id === 'linT') {
+      arr = true;
+      e.target.style.setProperty('--p', (100 * e.target.value) / +e.target.max + '%');
+    }
     const t = e.target;
     if (t.id === 'q') {
       buscar = t.value;
@@ -3032,6 +3254,11 @@
     }
   });
   document.addEventListener('change', async e => {
+    if (e.target.id === 'linT') {
+      arr = false;
+      R.libre = false;
+      return ir(+e.target.value + (P.ajuste || 0));
+    }
     const t = e.target;
     if (t.id === 'instr') {
       P.instr = t.value;
@@ -3191,19 +3418,48 @@
     if (!document.hidden && !atril.hidden) despierta();
   });
   addEventListener('hashchange', ruteo);
+  const mia = c => R.id === c.id;
   Practica.une({
-    $,
     esc,
     aviso,
+    ic,
     tiempos: c => (linT(c).length ? acT(c) : c.det ? c.det.acordes.map(x => ({ t: x.t, x })) : []),
     fin: finC,
     P,
     nt,
     tonoGrupo,
+    difAudio,
+    rejilla,
+    compases,
+    tarjeta: tarjA,
     capo,
     instr: () => P.instr,
+    pantalla: bLleno,
     sube: id => X.subirP({ dataset: { id } }),
     puede,
+    // el audio de la canción abierta
+    audio: c => mia(c) && R.audio,
+    puedeSep: c => mia(c) && R.audio && !R.voz && puede(c),
+    separar: pideSeparar,
+    donde: c => (mia(c) ? pos() - (P.ajuste || 0) : 0),
+    toca: () => R.toca,
+    tocar,
+    parar,
+    ir: t => ir(t + (P.ajuste || 0)),
+    vel: v => {
+      R.vel = v;
+      au.playbackRate = v;
+    },
+    gira: (c, d) => {
+      R.dx = d;
+      if (mia(c)) afinar(c);
+    },
+    vuelve: () => {
+      R.vel = 1;
+      au.playbackRate = 1;
+      if (!atril.hidden) document.body.style.overflow = 'hidden';
+      pinta();
+    },
   });
   ruteo();
   D.iniciar(

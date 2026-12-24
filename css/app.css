@@ -1342,24 +1342,6 @@ button.dg {
 .aba select {
   width: auto;
 }
-#practica canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: manipulation;
-}
-#practica .pap {
-  background: #fff;
-  color: #000;
-  overflow: auto;
-  padding: 12px max(3vw, 12px);
-}
-#pMar {
-  font:
-    800 30px/1 Gabarito,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-}
 body.conatril #video {
   position: fixed;
   z-index: 21;
@@ -1799,9 +1781,6 @@ dialog form {
     padding-inline: 12px;
     font-size: 15px;
   }
-  #practica .aba .g {
-    display: none;
-  }
   dialog {
     margin: auto 0 0;
     width: 100vw;
@@ -2157,4 +2136,384 @@ button.lin {
 .papel .cel:hover {
   background: color-mix(in srgb, var(--mk) 40%, var(--papel));
   color: var(--pt);
+}
+
+/* ---- línea de tiempo: para canciones sin partes y para la práctica */
+.linea {
+  --p: 0%;
+  --a: 0%;
+  --z: 0%;
+  appearance: none;
+  width: 100%;
+  min-width: 90px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.linea::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, transparent var(--a), #6f9bff99 var(--a) var(--z), transparent var(--z)),
+    linear-gradient(90deg, var(--mk) var(--p), var(--s3) var(--p));
+}
+.linea::-moz-range-track {
+  height: 10px;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, transparent var(--a), #6f9bff99 var(--a) var(--z), transparent var(--z)),
+    linear-gradient(90deg, var(--mk) var(--p), var(--s3) var(--p));
+}
+.linea::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.linea::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#mapa:has(.linea) {
+  align-items: center;
+  overflow: visible;
+}
+.mz .segm {
+  display: flex;
+  margin: 0;
+  background: var(--s2);
+}
+.mz .segm button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+}
+.mz > button {
+  width: 100%;
+}
+[data-a="lleno"][aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--osc);
+}
+/* ---- práctica */
+.pArr,
+.pAba {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+}
+.pArr > div:first-child {
+  flex: 1;
+}
+.pArr h2 {
+  font-size: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pArr .segm {
+  margin: 0;
+  flex: none;
+}
+.pAba {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+.pAba > * {
+  flex: none;
+}
+.pAba .linea {
+  flex: 1 1 120px;
+}
+.pAba .play {
+  background: var(--mk);
+}
+#pT {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--sua);
+  white-space: nowrap;
+}
+.mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--sua);
+}
+.mini select {
+  width: auto;
+  max-width: 210px;
+}
+.pAba button[aria-pressed="true"] {
+  background: var(--mk);
+  color: var(--osc);
+}
+.pv {
+  min-height: 0;
+  position: relative;
+}
+.pv.bien::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 6px #b9e34d;
+  animation: bien 0.45s ease-out forwards;
+}
+@keyframes bien {
+  to {
+    opacity: 0;
+  }
+}
+.pv.acordes {
+  display: grid;
+  grid-template-columns: clamp(230px, 27vw, 420px) minmax(0, 1fr);
+}
+.pv.acordes aside {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 16px;
+  min-height: 0;
+}
+.pv.acordes #pA {
+  flex: 1;
+  min-height: 0;
+}
+.pv.acordes .tj.gr {
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 2vh;
+  min-height: 0;
+  padding: 14px;
+}
+.pv.acordes .tj.gr b {
+  font-size: clamp(52px, 7.5vw, 116px);
+}
+.pv.acordes .tj.gr .dgm {
+  flex: 0 1 auto;
+  height: clamp(100px, 32vh, 340px);
+  max-width: 100%;
+}
+.pv.acordes .sgte {
+  padding: 0 4px;
+}
+.pv.acordes .sgte .tj span {
+  display: none;
+}
+.pv.acordes .pulsos i {
+  height: clamp(26px, 6vh, 44px);
+}
+.hojaP {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--papel);
+  color: var(--pt);
+  border-radius: 14px 0 0 14px;
+  padding: 16px clamp(10px, 1.6vw, 26px) 40vh;
+}
+.hojaP .meds {
+  row-gap: 14px;
+}
+.hojaP .cel {
+  min-height: clamp(50px, 11vh, 92px);
+  font-size: clamp(20px, 2.2vw, 34px);
+}
+.hojaP .cel.nue {
+  color: var(--azul);
+  font-weight: 700;
+  font-size: clamp(22px, 2.7vw, 44px);
+  white-space: nowrap;
+}
+.hojaP .cel.ya {
+  background: var(--mk);
+  color: #16181d;
+}
+.hojaP .med.ya {
+  background: color-mix(in srgb, var(--mk) 18%, var(--papel));
+}
+.hojaP .med.buc::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #6f9bff;
+}
+.hojaP .med p {
+  min-height: 0;
+}
+.pv.melodia,
+.pv.partitura {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.pv.melodia canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+.tiraM {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 0 16px 8px;
+  font-size: 15px;
+  color: var(--sua);
+}
+.pap {
+  background: #fff;
+  color: #16181d;
+  overflow: auto;
+  padding: 10px max(2vw, 10px) 30vh;
+  cursor: pointer;
+}
+.cursorP {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  margin-left: -7px;
+  border-radius: 4px;
+  background: #ffd400;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.nota.gr {
+  align-self: center;
+  justify-self: center;
+  max-width: 560px;
+  margin: 24px;
+}
+@media (max-width: 1000px) {
+  .pAba .mini > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pAba .mini select {
+    max-width: 132px;
+  }
+}
+@media (max-height: 520px) {
+  .pArr,
+  .pAba {
+    padding-block: 5px;
+  }
+  .pArr h2 {
+    font-size: 17px;
+  }
+  .pArr small {
+    font-size: 13px;
+  }
+  .pAba .play {
+    width: 48px;
+    min-height: 46px;
+  }
+  .pv.acordes aside {
+    gap: 6px;
+  }
+  .pv.acordes .tj.gr {
+    flex-direction: row;
+    justify-content: space-evenly;
+    padding: 8px;
+  }
+  .pv.acordes .tj.gr b {
+    font-size: clamp(36px, 5.6vw, 60px);
+  }
+  .pv.acordes .tj.gr span {
+    display: none;
+  }
+  .pv.acordes .tj.gr .dgm {
+    height: 100%;
+    max-height: 128px;
+    max-width: 58%;
+  }
+  .pv.acordes .sgte .tj .dgm {
+    height: 48px;
+  }
+  .pv.acordes .sgte .tj b {
+    font-size: 24px;
+  }
+  .hojaP .med {
+    padding-top: 20px;
+  }
+}
+@media (orientation: portrait) {
+  .pArr {
+    flex-wrap: wrap;
+  }
+  .pArr .segm {
+    order: 5;
+    flex: 1 1 100%;
+  }
+  .pArr .segm button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+  .pAba {
+    flex-wrap: wrap;
+  }
+  .pAba .linea {
+    flex-basis: 45%;
+  }
+  .pv.acordes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pv.acordes aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+    padding-bottom: 10px;
+  }
+  .pv.acordes .tj.gr {
+    height: auto;
+    flex-direction: row;
+  }
+  .pv.acordes .tj.gr b {
+    font-size: 46px;
+  }
+  .pv.acordes .tj.gr span {
+    display: none;
+  }
+  .pv.acordes .tj.gr .dgm {
+    height: 110px;
+  }
+  .pv.acordes .pulsos {
+    grid-column: 1 / -1;
+  }
+  .hojaP {
+    border-radius: 14px 14px 0 0;
+  }
+  .hojaP .meds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 520px) {
+  .tiraM > span:last-child {
+    display: none;
+  }
+  .pv.melodia .tiraM {
+    display: none;
+  }
+  .pv.melodia canvas {
+    grid-row: 1 / -1;
+  }
 }

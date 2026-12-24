@@ -352,6 +352,40 @@ await intenta('suena en horizontal desde el teléfono', async () => {
 });
 foto('6-telefono-atril');
 
+// ---- melodía, partitura y voz por separado
+const ensaya = async (p, foto) => {
+  const C = await p.evaluate(() => {
+    const c = Object.values(D.S.mias).find(c => c.completa);
+    return { mel: c.mel?.length || 0, comp: c.det.compas, unos: c.det.unos.length };
+  });
+  await p.evaluate(() => {
+    document.querySelector('#atril').hidden || document.querySelector('[data-a=salir]').click();
+  });
+  await p.waitForTimeout(800);
+  await p.evaluate(() => document.querySelector('.enc [data-a=practicar]').click());
+  await p.waitForSelector('.med .cel.ya');
+  await p.evaluate(() => document.querySelector('[data-p=anda]').click());
+  await p.waitForTimeout(3000);
+  const t = await p.evaluate(() => Practica._e().t);
+  await foto('acordes');
+  await p.evaluate(() => document.querySelector('[data-p=tab][data-k=melodia]').click());
+  await p.waitForTimeout(1200);
+  await foto('melodia');
+  await p.evaluate(() => document.querySelector('[data-p=tab][data-k=partitura]').click());
+  await p.waitForFunction(() => Practica._e().pas?.length > 10, null, { timeout: 60000 });
+  await p.waitForTimeout(800);
+  await foto('partitura');
+  await p.evaluate(() => document.querySelector('[data-p=cerrar]').click());
+  await p.evaluate(() => {
+    document.querySelector('#atril').hidden || document.querySelector('[data-a=salir]').click();
+  });
+  await p.evaluate(() => document.querySelector('[data-a=mezcla][data-k=sin]').click());
+  await p.waitForFunction(() => /Sin voz/.test(document.querySelector('#aviso').textContent), null, { timeout: 60000 });
+  if (t < 1 || C.comp !== 4 || C.mel < 8) throw new Error(JSON.stringify({ t, ...C }));
+  return `${C.mel} notas, ${C.unos} compases de ${C.comp}, y suena sin voz`;
+};
+await intenta('práctica, melodía, partitura y sin voz en el teléfono', () => ensaya(T, async n => foto('8-telefono-' + n)));
+
 // ---- sin conexión
 await intenta('abre sin internet lo ya guardado', async () => {
   adb('shell', 'svc wifi disable');

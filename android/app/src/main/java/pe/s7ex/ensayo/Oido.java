@@ -122,15 +122,15 @@ final class Oido {
 
     private OnnxTensor ent(int v, long... s) throws Exception { return OnnxTensor.createTensor(env, IntBuffer.wrap(new int[] {v}), s); }
 
-    // ---- separación. Entra estéreo intercalado a 44,1 kHz; salen la voz a 16 kHz y el acompañamiento a 11,025 kHz
-    void separa(File vozM, File acoM, Pista x, File voz, File aco, Aviso av) throws Exception {
+    // ---- separación. Entra estéreo intercalado a 44,1 kHz; salen la voz a 16 kHz, el acompañamiento a 11,025 kHz y la voz entera a 44,1 kHz
+    void separa(File vozM, File acoM, Pista x, File voz, File aco, File ent, Aviso av) throws Exception {
         final int N = 4096, H = 1024, F = 1024, TR = 512, n = x.n / 2, nf = (n + N + H - 1) / H;
         Fourier f = new Fourier(N);
         float[] win = new float[N], re = new float[N], im = new float[N];
         for (int i = 0; i < N; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
         // solo se guarda la ventana de suma en curso; lo terminado pasa al remuestreador
         float[] sv = new float[N], sa = new float[N];
-        try (OrtSession mv = abre(vozM); OrtSession ma = abre(acoM); Muestreo rv = new Muestreo(voz, 44100, 16000); Muestreo ra = new Muestreo(aco, 44100, 11025)) {
+        try (OrtSession mv = abre(vozM); OrtSession ma = abre(acoM); Muestreo rv = new Muestreo(voz, 44100, 16000); Muestreo ra = new Muestreo(aco, 44100, 11025); java.io.BufferedOutputStream ve = new java.io.BufferedOutputStream(new java.io.FileOutputStream(ent), 1 << 16)) {
             float[][] mr = new float[TR][F], mi = new float[TR][F];
             for (int b = 0; b < nf; b += TR) {
                 FloatBuffer e = directo(2 * TR * F);
@@ -179,6 +179,9 @@ final class Oido {
                         for (int i = 0; i < H; i++)
                             if (ini + i >= 0 && ini + i < n) {
                                 rv.pon(sv[i]);
+                                int q = Math.max(-32768, Math.min(32767, Math.round(sv[i] * 32768)));
+                                ve.write(q);
+                                ve.write(q >> 8);
                                 ra.pon(sa[i]);
                             }
                         System.arraycopy(sv, H, sv, 0, N - H);
@@ -429,7 +432,7 @@ final class Oido {
         Oido o = new Oido(Runtime.getRuntime().availableProcessors(), true);
         File m = new File(a[0]), s = new File(a[3]);
         long t = System.nanoTime();
-        o.separa(new File(m, "voz.onnx"), new File(m, "acompanamiento.onnx"), new Pista(new File(a[1])), new File(s, "voz.s16"), new File(s, "aco.s16"), (f, p) -> {});
+        o.separa(new File(m, "voz.onnx"), new File(m, "acompanamiento.onnx"), new Pista(new File(a[1])), new File(s, "voz.s16"), new File(s, "aco.s16"), new File(s, "voz44.s16"), (f, p) -> {});
         System.out.printf("separa %.1f s%n", (System.nanoTime() - t) / 1e9);
         t = System.nanoTime();
         o.preparaLetra(m);

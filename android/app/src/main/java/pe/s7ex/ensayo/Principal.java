@@ -125,6 +125,11 @@ public class Principal extends Activity {
         web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
     }
 
+    @SuppressWarnings("deprecation")
+    void completa(boolean si) {
+        web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
+    }
+
     private synchronized WebResourceResponse compartido(WebResourceRequest r) {
         if (audio == null || !HOST.equals(r.getUrl().getHost()) || !String.valueOf(r.getUrl().getPath()).endsWith("/_compartido/audio")) return null;
         try {
