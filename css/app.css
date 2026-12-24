@@ -2129,3 +2129,27 @@ dialog form {
     max-width: calc(100vw - var(--esq) - 24px);
   }
 }
+
+/* palabra que no se oyó clara, y avance del análisis */
+.pl.du .sg > span:last-child {
+  text-decoration: underline dotted var(--rojo) 3px;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+.papel .trab.fon {
+  background: color-mix(in srgb, var(--mk) 26%, var(--papel));
+}
+.papel .trab .barra {
+  background: color-mix(in srgb, var(--pt) 14%, transparent);
+}
+.papel .trab .barra i {
+  background: var(--pt);
+}
+button.lin {
+  background: none;
+  text-decoration: underline;
+  justify-self: start;
+  padding-inline: 0;
+  font-weight: 500;
+  text-align: left;
+}

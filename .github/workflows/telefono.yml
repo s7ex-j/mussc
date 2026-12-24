@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   ensayo:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,6 +14,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: mkdir -p ../prueba && cp pruebas/telefono.mjs ../prueba && cd ../prueba && npm init -y >/dev/null && npm i playwright && npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
       - run: gh release download --pattern '*.apk' --output ../prueba/app.apk
         env: { GH_TOKEN: "${{ github.token }}" }
       - uses: reactivecircus/android-emulator-runner@v2
@@ -23,6 +24,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          ram-size: 6144M
+          disk-size: 8G
+          cores: 4
           script: cd ../prueba && node telefono.mjs app.apk
       - if: always()
         run: |

@@ -18,8 +18,8 @@ const Video = (() => {
           document.head.append(s);
         });
   const idDe = t =>
-    (/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/.exec(t || '') || [])[1] ||
-    null;
+    (/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/.exec(t || '') ||
+      [])[1] || null;
   const toca = () => yt?.getPlayerState?.() === 1;
   async function abrir(v, alCambiar) {
     fin = alCambiar;

@@ -132,21 +132,27 @@ function pulsos(x) {
   return { t: r, bpm: Math.round(60 / med) };
 }
 
-const P0 = 33,
+const CORTE = 45,
+  P0 = 33,
   NP = 64; // La1 a Do7
 function croma(x, ts, avisa) {
+  // Dos ventanas: la larga distingue los graves; la corta no mezcla un pulso con el siguiente
   const N = 8192,
-    H = 1024,
+    H = 512,
     fft = crearFFT(N),
+    NC = 4096,
+    corta = crearFFT(NC),
     nf = Math.ceil(x.length / H),
     hz = SR / N,
-    mags = [];
+    mags = [],
+    cort = [];
   let sx = 0,
     sy = 0;
   for (let f = 0; f < nf; f++) {
-    const m = fft(x, f * H - N / 2);
-    mags.push(Float32Array.from(m.subarray(0, 1700)));
-    if (f % 3 === 0)
+    cort.push(Float32Array.from(corta(x, f * H - NC / 2).subarray(0, 850)));
+    const m = f % 2 ? null : fft(x, f * H - N / 2);
+    mags.push(m ? Float32Array.from(m.subarray(0, 420)) : mags[f - 1]);
+    if (f % 6 === 0)
       for (let i = 150; i < 1200; i++)
         if (m[i] > m[i - 1] && m[i] > m[i + 1] && m[i] > 1) {
           const a = m[i - 1],
@@ -162,21 +168,24 @@ function croma(x, ts, avisa) {
   }
   const des = Math.atan2(sy, sx) / (2 * Math.PI);
   const cent = Array.from({ length: NP }, (_, p) => (440 * 2 ** ((P0 + p - 69 + des) / 12)) / hz);
-  const semi = mags.map(m => {
+  const nota = (m, c, g) => {
+    const a = Math.max(1, c * 0.5 * 0.0577),
+      i0 = Math.ceil(c - a),
+      i1 = Math.floor(c + a);
+    let v = 0,
+      w = 0;
+    for (let i = Math.min(i0, Math.round(c)); i <= Math.max(i1, Math.round(c)); i++) {
+      const k = 1 - Math.abs(i - c) / (a + 1);
+      v += k * m[i];
+      w += k;
+    }
+    return Math.sqrt((g * v) / w);
+  };
+  const semi = mags.map((m, f) => {
     const s = new Float32Array(NP);
     for (let p = 0; p < NP; p++) {
-      const c = cent[p],
-        a = Math.max(1, c * 0.5 * 0.0577),
-        i0 = Math.ceil(c - a),
-        i1 = Math.floor(c + a);
-      let v = 0,
-        w = 0;
-      for (let i = Math.min(i0, Math.round(c)); i <= Math.max(i1, Math.round(c)); i++) {
-        const k = 1 - Math.abs(i - c) / (a + 1);
-        v += k * m[i];
-        w += k;
-      }
-      s[p] = Math.sqrt(v / w);
+      const k = Math.min(1, Math.max(0, (P0 + p - CORTE) / 6)); // de grave a agudo pasa de una ventana a la otra
+      s[p] = (k < 1 ? (1 - k) * nota(m, cent[p], 1) : 0) + (k > 0 ? k * nota(cort[f], cent[p] / 2, 2) : 0);
     }
     return s;
   });
@@ -194,7 +203,7 @@ function croma(x, ts, avisa) {
     const t0 = ts[b],
       t1 = ts[b + 1] ?? t0 + (ts[b] - (ts[b - 1] ?? t0 - 0.6)),
       f0 = Math.round(((t0 + 0.06) * SR) / H),
-      f1 = Math.max(f0 + 1, Math.round((t1 * SR) / H)),
+      f1 = Math.max(f0 + 1, Math.round(((t1 - 0.02) * SR) / H)),
       s = new Float32Array(NP);
     for (let f = f0; f < f1; f++) if (semi[f]) for (let p = 0; p < NP; p++) s[p] += semi[f][p] / (f1 - f0);
     const y = new Float32Array(NP);
@@ -284,41 +293,124 @@ function emisiones(cr, tono) {
     return v;
   });
 }
-const PEN = 0.8; // cuánto cuesta cambiar de acorde
-function viterbi(cr, tono, fase, compas) {
+// Las partes que se repiten se escuchan juntas: lo que en una pasada tapa la voz, en otra se oye.
+function repeticiones(cr, em) {
+  const n = cr.length,
+    V = cr.map(({ ag, gr }) => {
+      const v = new Float32Array(24);
+      let a = 1e-6,
+        b = 1e-6;
+      for (let i = 0; i < 12; i++) {
+        a += ag[i] ** 2;
+        b += gr[i] ** 2;
+      }
+      for (let i = 0; i < 12; i++) {
+        v[i] = (0.8 * ag[i]) / Math.sqrt(a);
+        v[12 + i] = (0.6 * gr[i]) / Math.sqrt(b);
+      }
+      return v;
+    }),
+    W = 10,
+    S = Array.from({ length: n }, () => new Float32Array(n));
+  for (let d = 8; d < n; d++) {
+    const q = new Float32Array(n - d);
+    for (let i = 0; i + d < n; i++) for (let k = 0; k < 24; k++) q[i] += V[i][k] * V[i + d][k];
+    let ac = 0;
+    const c = new Float64Array(n - d + 1);
+    q.forEach((x, i) => (c[i + 1] = ac += x));
+    for (let i = 0; i + d < n; i++) {
+      const a = Math.max(0, i - W),
+        b = Math.min(n - d, i + W + 1);
+      // tramo centrado, que empieza aquí o que termina aquí: así no se cuela la parte vecina
+      const z = Math.max(
+        (c[b] - c[a]) / (b - a),
+        i + W < n - d ? (c[i + W] - c[i]) / W - 0.01 : 0,
+        i >= W ? (c[i + 1] - c[i + 1 - W]) / W - 0.01 : 0,
+      );
+      S[i][i + d] = S[i + d][i] = z;
+    }
+  }
+  const K = em[0]?.length || 0;
+  return em.map((e, i) => {
+    const l = [];
+    for (let j = 0; j < n; j++) {
+      const v = S[i][j];
+      if (v > UMB && v >= (S[i][j - 1] || 0) && v >= (S[i][j + 1] || 0)) l.push([v, j]);
+    }
+    l.sort((a, b) => b[0] - a[0]);
+    const u = l.slice(0, 7),
+      o = e.slice();
+    let w = 1;
+    for (const [v, j] of u) {
+      const p = Math.min(1, (v - UMB) / 0.06);
+      w += p;
+      for (let k = 0; k < K; k++) o[k] += p * em[j][k];
+    }
+    const g = Math.min(GAN, w ** 0.5) / w;
+    for (let k = 0; k < K; k++) o[k] *= g;
+    return o;
+  });
+}
+const UMB = 0.84,
+  GAN = 1.8,
+  PEN = 0.8; // cuánto cuesta cambiar de acorde
+// Con compás, cada estado es acorde + pulso: el compás puede cortarse en un pasaje, pero le cuesta.
+function viterbi(cr, tono, compas) {
   const n = cr.length,
     K = EST.length;
   if (!n) return [];
-  const em = emisiones(cr, tono);
-  let D = em[0].slice();
+  let em = emisiones(cr, tono);
+  if (compas) em = repeticiones(cr, em);
+  const C = compas || 1,
+    cuesta = q => PEN * (!compas ? 0.42 : q === 0 ? 0.2 : C === 4 && q === 2 ? 0.36 : 0.52),
+    CORTA = 1,
+    A = K + 1;
+  let D = new Float32Array(A * C);
+  for (let q = 0; q < C; q++) for (let k = 0; k <= K; k++) D[q * A + k] = em[0][k];
   const back = [];
   for (let i = 1; i < n; i++) {
-    let m = 0;
-    for (let k = 1; k <= K; k++) if (D[k] > D[m]) m = k;
-    const pen =
-      PEN *
-      (fase == null ? 0.42 : MU.mod(((i - fase) % compas) + compas) % compas === 0 ? 0.22 : (i - fase) % 2 === 0 ? 0.42 : 0.7);
-    const N = new Float32Array(K + 1),
-      B = new Int16Array(K + 1);
-    for (let k = 0; k <= K; k++) {
-      const cam = D[m] - pen;
-      if (D[k] >= cam) {
-        N[k] = D[k];
-        B[k] = k;
-      } else {
-        N[k] = cam;
-        B[k] = m;
+    const m = [];
+    for (let q = 0; q < C; q++) {
+      let b = q * A;
+      for (let k = 1; k <= K; k++) if (D[q * A + k] > D[b]) b = q * A + k;
+      m.push(b);
+    }
+    const N = new Float32Array(A * C),
+      B = new Int16Array(A * C);
+    for (let q = 0; q < C; q++) {
+      const pre = (q + C - 1) % C;
+      let mej = D[m[pre]] - cuesta(q),
+        de = m[pre];
+      // compás cortado: se llega al 1 desde otro pulso, y siempre con cambio de acorde
+      if (C > 1 && q === 0)
+        for (let r = 0; r < C; r++)
+          if (r !== pre && D[m[r]] - cuesta(0) - CORTA > mej) {
+            mej = D[m[r]] - cuesta(0) - CORTA;
+            de = m[r];
+          }
+      for (let k = 0; k <= K; k++) {
+        const s = pre * A + k,
+          t = q * A + k;
+        if (D[s] >= mej) {
+          N[t] = D[s];
+          B[t] = s;
+        } else {
+          N[t] = mej;
+          B[t] = de;
+        }
+        N[t] += em[i][k];
       }
-      N[k] += em[i][k];
     }
     D = N;
     back.push(B);
   }
   let k = 0;
-  for (let j = 1; j <= K; j++) if (D[j] > D[k]) k = j;
+  for (let j = 1; j < D.length; j++) if (D[j] > D[k]) k = j;
   const cam = [k];
   for (let i = back.length - 1; i >= 0; i--) cam.push((k = back[i][k]));
   cam.reverse();
+  const pul = cam.map(x => Math.floor(x / A));
+  cam.forEach((x, i) => (cam[i] = x % A));
   // tramos con su margen frente a la mejor alternativa de otra fundamental
   const tr = [];
   cam.forEach((s, i) => {
@@ -338,7 +430,9 @@ function viterbi(cr, tono, fase, compas) {
     });
     u.margen = sum[u.s] - alt;
   }
-  return tr.map(u => ({ ...u, a: u.s === K ? null : { r: EST[u.s].r, q: EST[u.s].q, b: null } }));
+  const res = tr.map(u => ({ ...u, a: u.s === K ? null : { r: EST[u.s].r, q: EST[u.s].q, b: null } }));
+  res.pul = pul;
+  return res;
 }
 
 // Encaja una hoja ya escrita sobre el audio: devuelve cuándo suena cada línea y cada acorde, con repeticiones.
@@ -529,7 +623,7 @@ function analizar(x, avisa = () => {}) {
       const v = (tot ? s / tot : 0) - (compas === 3 ? 0.12 : 0) - 1 / compas;
       if (v > mejor.p) mejor = { p: v, compas, fase: f };
     }
-  tr = viterbi(cr, tono, mejor.fase, mejor.compas);
+  tr = viterbi(cr, tono, mejor.compas);
   tono = MU.tono(pesos(tr)) || { r: 0, m: false };
   const bem = MU.usaBem(tono);
   avisa(1);
@@ -538,6 +632,7 @@ function analizar(x, avisa = () => {}) {
     bpm: p.bpm,
     compas: mejor.compas,
     fase: mejor.fase,
+    unos: tr.pul.flatMap((q, i) => (q ? [] : i)),
     pulsos: p.t.map(t => +Math.max(0, t).toFixed(2)),
     cents,
     tono: MU.nombreTono(tono),

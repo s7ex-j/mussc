@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v7';
+const V = 'sala-v9';
 const BASE = [
   './',
   'css/app.css',
@@ -10,7 +10,9 @@ const BASE = [
   'img/icono.svg',
   'img/icono-192.png',
   'manifest.webmanifest',
-  ...['musica', 'motor', 'datos', 'audio', 'letra', 'video', 'partitura', 'practica', 'app'].map(n => `js/${n}.js`),
+  ...['musica', 'motor', 'datos', 'audio', 'letra', 'arma', 'oido', 'video', 'partitura', 'practica', 'app'].map(
+    n => `js/${n}.js`,
+  ),
 ];
 self.addEventListener('install', e =>
   e.waitUntil(
@@ -28,6 +30,15 @@ self.addEventListener('activate', e =>
       .then(() => self.clients.claim()),
   ),
 );
+// Aislar la página permite usar varios núcleos al escuchar la canción, sin estorbar a los videos incrustados
+const aisla = r => {
+  if (!r || r.type === 'opaque' || !/html|javascript/.test(r.headers.get('content-type') || '')) return r;
+  const h = new Headers(r.headers);
+  h.set('Document-Isolation-Policy', 'isolate-and-credentialless');
+  h.set('Cross-Origin-Embedder-Policy', 'credentialless');
+  if (/html/.test(h.get('content-type'))) h.delete('Cross-Origin-Embedder-Policy');
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+};
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin) return;
@@ -49,7 +60,8 @@ self.addEventListener('fetch', e => {
   }
   // El APK entrega el audio compartido a los pedidos que hace este archivo, no a los que deja pasar
   if (u.pathname.includes('/_compartido/')) return e.respondWith(fetch(e.request));
-  if (e.request.method !== 'GET') return;
+  // los modelos pesan mucho: los guarda aparte quien los usa
+  if (e.request.method !== 'GET' || u.pathname.includes('/modelos/')) return;
   // Primero la red, para tener siempre la última versión; si no hay, lo guardado
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' })
@@ -60,6 +72,7 @@ self.addEventListener('fetch', e => {
         }
         return r;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true })),
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .then(aisla),
   );
 });

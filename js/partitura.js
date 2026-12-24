@@ -362,7 +362,8 @@ const Partitura = (() => {
       bpm = c.bpm || 90,
       B = t =>
         pul
-          ? pul.reduce((j, p, i) => (Math.abs(p - t) < Math.abs(pul[j] - t) ? i : j), 0) - (c.det.fase ? c.det.fase - c.det.compas : 0)
+          ? pul.reduce((j, p, i) => (Math.abs(p - t) < Math.abs(pul[j] - t) ? i : j), 0) -
+            (c.det.fase ? c.det.fase - c.det.compas : 0)
           : Math.round((t * bpm) / 60),
       compas = c.compas || 4;
     const l = [];

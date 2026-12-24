@@ -119,7 +119,8 @@ const D = (() => {
     if (!Array.isArray(xs)) return;
     let n = 0;
     for (const x of xs.slice(0, 3000)) {
-      if (!x || !CLAVE.test(x.k) || !Number.isFinite(x.act) || x.act > Date.now() + 864e5 || (regs[g][x.k]?.act || 0) >= x.act) continue;
+      if (!x || !CLAVE.test(x.k) || !Number.isFinite(x.act) || x.act > Date.now() + 864e5 || (regs[g][x.k]?.act || 0) >= x.act)
+        continue;
       if (!(await vale(g, [x.k, x.act, x.datos], x.f))) continue;
       regs[g][x.k] = { k: x.k, act: x.act, datos: x.datos, f: x.f };
       n++;
@@ -150,7 +151,11 @@ const D = (() => {
       S.con[g] = Object.keys(r.getPeers()).length;
       cambio('con');
     };
-    const indice = () => ({ x: entrada(g)?.x, y: entrada(g)?.y, n: Object.fromEntries(Object.values(regs[g]).map(q => [q.k, q.act])) });
+    const indice = () => ({
+      x: entrada(g)?.x,
+      y: entrada(g)?.y,
+      n: Object.fromEntries(Object.values(regs[g]).map(q => [q.k, q.act])),
+    });
     r.onPeerJoin(({ peerId }) => {
       cuenta();
       s.indice.send(indice(), { target: peerId }).catch(() => {});
@@ -171,7 +176,8 @@ const D = (() => {
       const falta = Object.values(regs[g])
         .filter(q => q.act > (d.n[q.k] || 0))
         .sort((a, b) => (a.k === 'g' ? -1 : b.k === 'g' ? 1 : 0));
-      if (d.x) for (let i = 0; i < falta.length; i += 15) await s.regs.send(falta.slice(i, i + 15), { target: peerId }).catch(() => {});
+      if (d.x)
+        for (let i = 0; i < falta.length; i += 15) await s.regs.send(falta.slice(i, i + 15), { target: peerId }).catch(() => {});
       else s.indice.send(indice(), { target: peerId }).catch(() => {});
     });
     let fila = Promise.resolve(); // de uno en uno, para no pisar lo que se va guardando

@@ -28,6 +28,7 @@ public class Principal extends Activity {
     private static final String HOST = "s7ex-j.github.io";
     private static final String BASE = "https://" + HOST + "/sala-de-ensayo/";
     private WebView web;
+    private Puente puente;
     private ValueCallback<Uri[]> archivos;
     private PermissionRequest microfono;
     private Uri audio;
@@ -52,10 +53,8 @@ public class Principal extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         // El atril pide pantalla completa en horizontal
-        web.addJavascriptInterface(new Object() {
-            @android.webkit.JavascriptInterface
-            public void horizontal(boolean si) { runOnUiThread(() -> Principal.this.horizontal(si)); }
-        }, "Equipo");
+        puente = new Puente(this, web);
+        web.addJavascriptInterface(puente, "Equipo");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -63,6 +62,14 @@ public class Principal extends Activity {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) { return true; }
                 return true;
             }
+
+            @Override
+            public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) {
+                if (HOST.equals(Uri.parse(u).getHost())) v.evaluateJavascript("window.__llave='" + puente.llave + "'", null);
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String u) { onPageStarted(v, u, null); }
 
             // Si Android cierra el motor web por falta de memoria, se vuelve a abrir en la misma página
             @Override
@@ -113,7 +120,7 @@ public class Principal extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    private void horizontal(boolean si) {
+    void horizontal(boolean si) {
         setRequestedOrientation(si ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
     }

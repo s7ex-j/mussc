@@ -36,11 +36,50 @@ process.on('uncaughtException', e => {
   process.exit(1);
 });
 
-// Canción inventada: Em C G D, 100 pulsos por minuto, bajo y percusión en cada pulso
+// Canción inventada: Em C G D a 100 pulsos por minuto, bajo, percusión y una voz sintética que recita versos
+const VERSOS = [
+  'La luna baja despacio al río',
+  'y mi guitarra despierta contigo',
+  'La luna baja despacio al río',
+  'y mi guitarra despierta contigo',
+  'Dame la mano vamos cantando',
+  'que la mañana nos está esperando',
+  'Dame la mano vamos cantando',
+  'que la mañana nos está esperando',
+];
+const limpio = s =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+// proporción de palabras de la letra que la app sacó, en orden
+const acierto = ls => {
+  const a = VERSOS.flatMap(limpio),
+    b = ls.flatMap(limpio),
+    D = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      D[i][j] = Math.max(D[i - 1][j], D[i][j - 1], D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 1 : 0));
+  return D[a.length][b.length] / Math.max(a.length, b.length);
+};
+const versos = p =>
+  p.evaluate(() => {
+    const c = Object.values(D.S.mias).find(c => c.completa);
+    return c ? { ls: c.ls.filter(l => l.x && !M.soloAcordes(l)).map(l => l.x), ac: M.acordes(c.ls).length, tono: c.tono } : null;
+  });
+function voz(x) {
+  execFileSync('espeak-ng', ['-v', 'es-419', '-s', '125', '-p', '45', '-w', 'verso.wav', x]);
+  const b = execFileSync('ffmpeg', ['-v', 'error', '-i', 'verso.wav', '-ac', '1', '-ar', '22050', '-f', 's16le', '-']);
+  return Float32Array.from({ length: b.length >> 1 }, (_, i) => b.readInt16LE(i * 2) / 32768);
+}
 function wav() {
   const sr = 22050,
     pul = 0.6,
-    n = Math.round(sr * pul * 64),
+    np = 88,
+    n = Math.round(sr * pul * np),
     x = new Float32Array(n);
   const ac = [
     [52, 55, 59],
@@ -48,17 +87,22 @@ function wav() {
     [55, 59, 62],
     [50, 54, 57],
   ];
-  for (let b = 0; b < 64; b++) {
+  for (let b = 0; b < np; b++) {
     const i0 = Math.round(b * pul * sr),
       a = ac[(b >> 2) % 4];
     for (let i = 0; i < pul * sr && i0 + i < n; i++) {
       const t = i / sr;
       for (const m of [a[0] - 12, ...a, a[0] + 12])
         for (let h = 1; h < 4; h++)
-          x[i0 + i] += (0.07 / h) * Math.sin(2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * h * t) * Math.exp(-1.6 * t);
-      x[i0 + i] += (b % 4 ? 0.12 : 0.3) * (Math.random() * 2 - 1) * Math.exp(-60 * t);
+          x[i0 + i] += (0.035 / h) * Math.sin(2 * Math.PI * 440 * 2 ** ((m - 69) / 12) * h * t) * Math.exp(-1.6 * t);
+      x[i0 + i] += (b % 4 ? 0.05 : 0.12) * (Math.random() * 2 - 1) * Math.exp(-60 * t);
     }
   }
+  VERSOS.forEach((v, k) => {
+    const y = voz(v),
+      i0 = Math.round((16 + k * 8) * pul * sr);
+    for (let i = 0; i < y.length && i0 + i < n; i++) x[i0 + i] += 0.75 * y[i];
+  });
   const o = Buffer.alloc(44 + n * 2);
   o.write('RIFF', 0);
   o.writeUInt32LE(36 + n * 2, 4);
@@ -96,6 +140,19 @@ const [fc] = await Promise.all([A.waitForEvent('filechooser'), A.click('dialog [
 await fc.setFiles('cancion-prueba.wav');
 await A.waitForSelector('#esc', { timeout: 90000 });
 di(true, 'A analiza el audio: ' + (await A.innerText('.tit dl')).replace(/\s+/g, ' '));
+// En el navegador, con los modelos descargados de verdad
+await intenta('el navegador saca la letra solo con el audio', async () => {
+  const t = Date.now();
+  await A.click('dialog button[value=si]');
+  await A.waitForFunction(() => Object.values(D.S.mias).some(c => c.completa), null, { timeout: 600000 });
+  const v = await versos(A),
+    q = acierto(v.ls);
+  console.log('      ', JSON.stringify(v), 'aislada:', await A.evaluate(() => crossOriginIsolated));
+  if (q < 0.8) throw new Error(`solo ${Math.round(q * 100)} % de las palabras`);
+  return `${Math.round(q * 100)} % de las palabras en ${Math.round((Date.now() - t) / 1000)} s`;
+});
+await A.waitForTimeout(1500);
+await A.screenshot({ path: 'capturas/0-navegador-letra.png' });
 await A.click('[data-a=menuC]');
 await A.click('.menu [data-a=compartir]');
 await A.waitForTimeout(800);
@@ -236,6 +293,27 @@ await intenta('compartir un audio con el APK', async () => {
   return (await T.innerText('.tit dl')).replace(/\s+/g, ' ');
 });
 foto('5-telefono-audio');
+await intenta('el teléfono descarga los modelos y saca la letra él solo', async () => {
+  console.log('      ', await T.evaluate(() => Equipo.oidoEstado(window.__llave)));
+  const t = Date.now();
+  await T.click('dialog button[value=si]');
+  let u = '';
+  for (;;) {
+    await T.waitForTimeout(5000);
+    const x = await T.evaluate(() => document.querySelector('#foT')?.textContent || '');
+    if (x.replace(/\d+/g, '') !== u.replace(/\d+/g, '')) console.log(`       ${Math.round((Date.now() - t) / 1000)} s ${x}`);
+    u = x;
+    if (!x || Date.now() - t > 900000) break;
+  }
+  const v = await versos(T);
+  if (!v) throw new Error(await T.innerText('#aviso'));
+  const q = acierto(v.ls);
+  console.log('      ', JSON.stringify(v));
+  if (q < 0.8) throw new Error(`solo ${Math.round(q * 100)} % de las palabras`);
+  return `${Math.round(q * 100)} % de las palabras en ${Math.round((Date.now() - t) / 1000)} s`;
+});
+console.log(String(adb('shell', `dumpsys meminfo ${PKG} | grep -E 'TOTAL PSS|TOTAL RSS'`)));
+foto('5b-telefono-letra');
 await intenta('suena en horizontal desde el teléfono', async () => {
   await T.click('.enc [data-a=atril]');
   await T.click('.aba [data-a=tocar]');

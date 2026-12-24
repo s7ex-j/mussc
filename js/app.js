@@ -164,7 +164,9 @@
             return z.length && (!n || n.p - p > 7);
           };
           return (
-            '<span class="pl">' +
+            (l.dl?.includes(a + /^\s*/.exec(l.x.slice(a))[0].length)
+              ? `<span class="pl du" data-a="dudosa" data-i="${i}" data-p="${a}" title="No se oyó claro: tócala para corregirla">`
+              : '<span class="pl">') +
             co
               .map((p, k) => {
                 const z = q.filter(x => Math.min(x.p, l.x.length) === p);
@@ -199,7 +201,7 @@
       if (!l.x && !l.c?.length) return cierra();
       const ins = M.soloAcordes(l),
         ab = /^\s*\/\//.test(l.x);
-      if (b && ((b.ins !== undefined && b.ins !== ins) || (ab && b.l.length))) cierra();
+      if (b && b.s == null && ((b.ins !== undefined && b.ins !== ins) || (ab && b.l.length))) cierra();
       b ||= { l: [] };
       b.ins = ins;
       b.l.push(i);
@@ -246,7 +248,7 @@
       }
     if (out.length < 2 && o.t.length) {
       out = [];
-      for (let b = o.fase, n = o.fase ? 2 : 1; b < o.t.length; b += o.comp * 8, n += 8)
+      for (let k = o.unos[0] < 0 ? 1 : 0, n = k + 1, b = o.unos[k]; b < o.t.length; k += 8, n += 8, b = o.unos[k])
         out.push({ n: `Compás ${n}`, t: b ? o.t[b] : 0 });
     }
     if (out[0]) out[0].t = 0;
@@ -372,7 +374,14 @@
       comp = c.det?.compas || c.compas || 4;
     let t = c.det?.pulsos;
     if (!t?.length) t = linT(c).length ? Array.from({ length: Math.ceil((fin * bpm) / 60) }, (_, i) => (i * 60) / bpm) : [];
-    const o = { l, d: c.det, t, comp, fase: c.det?.fase || 0 },
+    // dónde cae cada «uno». Un compás puede venir cortado, así que se guarda la lista y no solo el primero
+    let unos = c.det?.unos;
+    if (!unos?.length) {
+      unos = [];
+      for (let b = c.det?.fase || 0; b < t.length; b += comp) unos.push(b);
+    }
+    if (unos[0] > 0) unos = [unos[0] - comp, ...unos];
+    const o = { l, d: c.det, t, comp, unos },
       ev = linT(c).length ? acT(c) : c.det ? c.det.acordes.map(x => ({ t: x.t, x })) : [],
       en = {};
     for (const e of ev) {
@@ -438,13 +447,12 @@
       num = 0,
       mp = mapa(c),
       im = 0;
-    const ini = o.fase ? o.fase - o.comp : 0,
-      w4 = [];
-    for (let b = ini; b < o.t.length; b += o.comp) {
+    for (const [k, b] of o.unos.entries()) {
+      const sg = o.unos[k + 1] ?? b + o.comp;
       const a = b <= 0 ? 0 : o.t[b],
-        z = o.t[b + o.comp] ?? Infinity;
+        z = o.t[sg] ?? Infinity;
       let cel = '';
-      for (let q = b; q < b + o.comp; q++) {
+      for (let q = b; q < sg; q++) {
         const e = o.en[q];
         if (e) act = e;
         cel +=
@@ -483,8 +491,9 @@
     const e = $('#esc'),
       o = rejilla(c),
       b = busca(o.t, p + 0.03),
-      en = M.mod2(b - o.fase, o.comp),
-      num = Math.floor((b - o.fase) / o.comp) + (o.fase ? 2 : 1);
+      ku = Math.max(0, busca(o.unos, b)),
+      en = b - o.unos[ku],
+      num = ku + 1;
     if (b !== esc0.b) {
       if (P.metro && R.toca && b >= 0 && b === esc0.b + 1) A.suena(en ? 84 : 91, 0, 0.07, 0.22);
       document
@@ -1152,11 +1161,11 @@
                 'Para sacar los acordes, la app escucha el video por el micrófono mientras suena completo. No guarda el audio.',
                 `<button class="f" data-a="oirVideo">Escuchar el video</button>`,
               )
-            : ed && !letra && c.det && (R.audio || temp?.id === c.id)
+            : ed && !letra && !fondo && c.det && (R.audio || temp?.id === c.id)
               ? nota(
                   'captions',
                   'Ya están los acordes. ¿Sacamos también la letra?',
-                  `<button class="f" data-a="detLetra">Detectar letra</button><button data-a="letra">Ya la tengo</button>`,
+                  `<button class="f" data-a="todo">Sacar la letra</button><button data-a="letra">Ya la tengo</button>`,
                 )
               : dud && ed
                 ? nota(
@@ -1172,7 +1181,7 @@
       return `<header class="enc"><a class="bt red" href="#canciones" aria-label="Volver a canciones">${ic('chevron-left')}</a><span class="cr"></span><button data-a="practicar">${ic('hand')}<span>Practicar</span></button><button data-a="partitura">${ic('file-music')}<span>Partitura</span></button>${c.grupo && ed ? `<button data-a="guiar" data-id="${esc(c.id)}">${ic('radio')}<span>En vivo</span></button>` : ''}<button class="f" data-a="atril">${ic('maximize')}<span>Atril</span></button>${ed ? bi('ellipsis', 'Más opciones', 'data-a="menuC"') : ''}</header>
     <div class="mesa"><article class="papel">
       <div class="tit"><div class="cr"><h1>${esc(c.titulo)}</h1><p>${esc([c.artista, c.original && c.original !== M.nombreTono(K) && 'original en ' + c.original].filter(Boolean).join(', '))}</p></div><dl><div><dt>Tono</dt><dd>${nt(K)}</dd></div><div><dt>Pulso</dt><dd>${c.bpm || '–'}</dd></div><div><dt>Compás</dt><dd>${o.comp}/4</dd></div>${capo(c) ? `<div><dt>Capo</dt><dd>${capo(c)}</dd></div>` : ''}</dl></div>
-      ${avisoN}${
+      ${banda(c)}${avisoN}${
         tp
           ? `<div class="segm" role="group" aria-label="Cómo ver la canción">${[
               ['letra', 'Letra y acordes'],
@@ -1468,7 +1477,7 @@
           c.semis = 0;
           c.ls = M.boceto(det);
         }
-      } else c = nueva({ titulo: nombre, tono: det.tono, bpm: det.bpm, compas: det.compas, det, ls: M.boceto(det) });
+      } else c = nueva({ titulo: nombre, tono: det.tono, bpm: det.bpm, compas: det.compas, det, ls: M.boceto(det), auto: 1 });
       const g = await D.audio.pon(c.id, blob);
       await guarda(c);
       trabajo = null;
@@ -1482,6 +1491,7 @@
         7000,
       );
       ve('c-' + c.id);
+      if (g) pideCompleto(c);
     } catch (e) {
       trabajo = null;
       aviso(ERR[e.message] || 'No pude leer ese archivo de audio. Prueba con un MP3, M4A o WAV.', 7000);
@@ -1489,6 +1499,190 @@
     }
   }
   const audioDe = async c => (temp?.id === c.id ? { b: temp.b, off: temp.off } : { b: await D.audio.dame(c.id), off: 0 });
+  // ---- análisis completo: solo con el audio. Separa la voz, saca la letra y vuelve a sacar los acordes sin la voz encima
+  let fondo = null; // { id, t, p }
+  const ETAPA = {
+    pasar: 'Preparando el audio',
+    modelo: 'Descargando lo necesario, solo esta vez',
+    separar: 'Separando la voz de los instrumentos',
+    letra: 'Escuchando la letra',
+  };
+  const banda = c =>
+    fondo?.id === c.id
+      ? `<div class="trab fon">${ic('captions')}<div><b id="foT">${esc(fondo.t)}</b><div class="barra"><i id="foP" style="width:${100 * fondo.p}%"></i></div><small>Puedes ir viendo los acordes. No cierres la app hasta que termine.</small></div></div>`
+      : '';
+  const celular = () =>
+    /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 2 && !matchMedia('(pointer: fine)').matches);
+  // Pregunta una sola vez: descarga y trabajo corren por cuenta de este equipo
+  async function pideCompleto(c) {
+    if (fondo) return aviso('Ya estoy escuchando una canción. Espera a que termine.');
+    const n = await A.nativo(),
+      web = !n && celular(),
+      mb = n ? n.mb : (await A.falta()) || 0;
+    if (P.oido === 'si' && !mb && (!n || n.ok)) return completo(c);
+    const puede_ = n ? n.ok : !web;
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Sacar la letra y afinar los acordes</h2>
+      ${
+        puede_
+          ? `<p>Este equipo separa la voz de los instrumentos y escribe la letra con sus acordes encima. Tu canción no sale de aquí, y los demás del grupo reciben la hoja lista sin descargar nada.</p>
+      ${mb ? `<p><b>Hay que descargar ${mb} MB una sola vez.</b> Conviene usar wifi.</p>` : ''}
+      ${n && n.libre < mb + 300 ? `<p class="aviso1">Quedan ${n.libre} MB libres en el teléfono. Haz espacio primero.</p>` : ''}
+      ${n && n.gb < 5.2 ? `<p class="aviso1">Este teléfono tiene ${Math.round(n.gb)} GB de memoria: puede tardar bastante o quedarse corto. Cierra las otras apps.</p>` : ''}
+      <p class="sua">Tarda unos minutos y usa bastante batería. Deja la app abierta.</p>
+      <div class="fila"><button class="f" value="si">${mb ? 'Descargar y analizar' : 'Analizar'}</button><button value="no">Solo acordes</button></div>`
+          : `<p>${
+              n
+                ? 'Este teléfono no tiene memoria suficiente para hacerlo.'
+                : 'El navegador de un celular no tiene memoria suficiente para hacerlo. La app para Android sí puede.'
+            } Basta con que lo haga una persona del grupo, desde un teléfono con más memoria o una computadora: a los demás les llega la hoja lista.</p>
+      <div class="fila">${web ? `<a class="bt f" href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest" target="_blank" rel="noopener">Descargar la app</a>` : ''}<button value="no">Seguir con los acordes</button></div>`
+      }
+      <button value="lig" class="lin">Usar la versión ligera: unos 80 MB, con más errores</button></form>`;
+    dlg.onclose = () => {
+      dlg.onclose = null;
+      if (dlg.returnValue === 'lig') return detLetra();
+      if (dlg.returnValue !== 'si') return;
+      P.oido = 'si';
+      guardaP();
+      completo(c);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+  }
+  async function completo(c0) {
+    if (fondo) return;
+    const id = c0.id,
+      { b, off } = await audioDe(c0);
+    if (!b) return aviso('Primero agrega el audio de esta canción.');
+    const antes = JSON.stringify(c0.ls);
+    fondo = { id, t: 'Preparando el audio', p: 0 };
+    despierta();
+    if (rutaId() === id) pinta();
+    const pon = (t, p) => {
+      fondo.t = t;
+      fondo.p = p;
+      const e = $('#foT'),
+        q = $('#foP');
+      if (e && e.textContent !== t) e.textContent = t;
+      if (q) q.style.width = 100 * p + '%';
+    };
+    let err = null;
+    try {
+      const { oido, aco } = await A.escucha(b, d =>
+        pon((ETAPA[d.fase] || '') + (d.fase === 'modelo' && d.mb ? ` (${Math.round(d.p * d.mb)} de ${d.mb} MB)` : ''), d.p),
+      );
+      pon('Buscando los acordes sin la voz encima', 0.1);
+      const det = await A.analizar(b, p => pon('Buscando los acordes sin la voz encima', p), aco),
+        corre = o => {
+          if (!off) return;
+          const n = det.pulsos.filter(t => t < off).length;
+          det.acordes = det.acordes.filter(x => x.t >= off).map(x => ({ ...x, t: +(x.t - off).toFixed(2) }));
+          det.pulsos = det.pulsos.slice(n).map(t => +(t - off).toFixed(2));
+          det.unos = det.unos.map(u => u - n).filter(u => u >= 0);
+          det.fase = det.unos[0] || 0;
+          det.dur -= off;
+          for (const p of o) for (const t of p) for (const w of t) ((w[1] -= off), (w[2] -= off));
+        };
+      const c = cancion(id);
+      if (!c) throw new Error('fue');
+      const mia = !c.auto || JSON.stringify(c.ls) !== antes;
+      if (mia && c.ls.some(l => l.x && !M.soloAcordes(l))) {
+        // la hoja la escribió alguien: se respeta y solo se corrigen sus tiempos con la voz
+        const pal = oido[0]
+            .flat()
+            .map(w => ({ text: w[0], timestamp: [w[1], w[2]] }))
+            .sort((x, y) => x.timestamp[0] - y.timestamp[0]),
+          al = await A.alinear(
+            b,
+            c.ls.map(l => (l.s ? { s: l.s } : { x: l.x, c: l.c })),
+            p => pon('Acomodando tu hoja con la voz', p),
+            pal,
+          );
+        anota(c);
+        if (off) {
+          for (const k of ['rec', 'ac']) al[k] = al[k].map(e => ({ ...e, t: Math.max(0, +(e.t - off).toFixed(2)) }));
+          al.dur -= off;
+        }
+        corre(oido);
+        c.det = det;
+        c.al = al;
+      } else {
+        corre(oido);
+        const V = Arma.letra(oido),
+          h = Arma.hoja(V, det);
+        anota(c);
+        c.det = det;
+        c.tono = det.tono;
+        c.semis = 0;
+        c.al = null;
+        c.ls = h || M.boceto(det);
+        c.auto = 1;
+        err = h ? null : 'nada';
+      }
+      c.bpm = det.bpm;
+      c.compas = det.compas;
+      c.completa = 1;
+      await guarda(c);
+      if (R.id === id) R.id = null;
+      if (rutaId() === id) await cargar(c);
+    } catch (e) {
+      console.error(e);
+      err = e.message;
+    }
+    fondo = null;
+    if (rutaId() === id || !err) pinta();
+    aviso(
+      !err
+        ? 'Listo: letra, acordes y compases. Lo que tiene línea de puntos se oyó con duda; tócalo para corregirlo.'
+        : err === 'nada'
+          ? 'No oí voz en esta canción. Los acordes ya están afinados.'
+          : err === 'memoria'
+            ? 'A este equipo no le alcanzó la memoria. Cierra otras apps o hazlo desde otro.'
+            : err === 'red' || /fetch|modelo|network/i.test(err)
+              ? 'Se cortó la descarga. Vuelve a intentarlo: sigue desde donde quedó.'
+              : 'No se pudo sacar la letra en este equipo. Los acordes siguen guardados.',
+      9000,
+    );
+  }
+  // Cambia una palabra en todos los versos iguales, y corre los acordes que van después
+  function dudosa(e) {
+    const c = actual(),
+      l = c.ls[+e.dataset.i],
+      m = /\S+/.exec(l.x.slice(+e.dataset.p));
+    if (!m || !puede(c)) return;
+    const p = +e.dataset.p + m.index,
+      v = m[0].replace(/[.,;:!?]+$/, ''),
+      ig = c.ls.filter(q => q.x === l.x).length;
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>¿Qué dice aquí?</h2><p>${esc(l.x.slice(0, p))}<b>${esc(v)}</b>${esc(l.x.slice(p + v.length))}</p><input id="duP" value="${esc(v)}" aria-label="Palabra correcta" autocomplete="off">${ig > 1 ? `<p class="sua">Se cambia en los ${ig} versos iguales.</p>` : ''}<div class="fila"><button class="f" value="si">Guardar</button><button value="no">Cancelar</button></div></form>`;
+    dlg.onclose = async () => {
+      dlg.onclose = null;
+      if (dlg.returnValue !== 'si') return;
+      const n = $('#duP').value.trim().replace(/\s+/g, ' ');
+      if (!n) return;
+      anota(c);
+      const d = n.length - v.length,
+        mu = q => (q > p ? Math.max(p, q + d) : q);
+      c.ls = c.ls.map(q =>
+        q.x !== l.x
+          ? q
+          : {
+              ...q,
+              x: q.x.slice(0, p) + n + q.x.slice(p + v.length),
+              c: (q.c || []).map(y => ({
+                ...y,
+                p: y.p >= p + v.length ? y.p + d : Math.min(y.p, p + Math.max(0, n.length - 1)),
+              })),
+              ...(q.w && { w: q.w.map(([a, ...z]) => [mu(a), ...z]) }),
+              ...(q.dl && { dl: q.dl.filter(a => a !== p).map(mu) }),
+            },
+      );
+      await guarda(c);
+      pinta();
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+    $('#duP').select();
+  }
   // Letra desde el audio: transcribe, corta en líneas y reparte encima los acordes detectados
   function detLetra() {
     const c = actual(),
@@ -1608,6 +1802,7 @@
         if (act && (!det.acordes.length || det.acordes[0].t > 0.3)) det.acordes.unshift({ ...act, t: 0 });
         det.pulsos = det.pulsos.slice(n).map(t => +(t - o).toFixed(2));
         det.fase = M.mod(((det.fase - n) % det.compas) + det.compas) % det.compas;
+        det.unos = det.unos?.map(u => u - n).filter(u => u >= 0);
         det.dur = Video.dur() || det.dur - o;
         anota(c);
         c.det = det;
@@ -2167,6 +2362,8 @@
       ir(+e.dataset.t + (P.ajuste || 0) + 0.02);
     },
     detLetra,
+    todo: () => pideCompleto(actual()),
+    dudosa,
     oirVideo,
     salta: e => ir(pos() + +e.dataset.d),
     filtro: e => {
@@ -2210,7 +2407,7 @@
         au1 && [
           'captions',
           c.ls.some(l => l.x && !M.soloAcordes(l)) ? 'Escuchar la voz' : 'Detectar la letra',
-          'data-a="detLetra"',
+          'data-a="todo"',
           'Saca la letra o corrige tiempos y estrofas',
         ],
         au1 &&
