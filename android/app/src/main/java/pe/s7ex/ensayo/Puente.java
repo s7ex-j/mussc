@@ -52,7 +52,7 @@ final class Puente {
 
     private long faltan(boolean solo) {
         long s = 0;
-        for (String[] m : MODELOS) if ((!solo || m[1].equals(WEB)) && (new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
+        for (String[] m : MODELOS) if ((!solo || m[1].equals(WEB)) && new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);
         return s;
     }
 
