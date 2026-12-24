@@ -1,0 +1,29 @@
+name: APK
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    env:
+      CLAVE_FIRMA: ${{ secrets.CLAVE_FIRMA }}
+      FIRMA_P12: ${{ secrets.FIRMA_P12 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Preparar la firma
+        if: env.FIRMA_P12 != ''
+        run: echo "$FIRMA_P12" | base64 -d > android/app/firma.p12
+      - run: gradle -p android assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk sala-de-ensayo.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: sala-de-ensayo.apk }
+      - name: Publicar en Releases
+        run: gh release create "v1.0.${{ github.run_number }}" sala-de-ensayo.apk --title "Sala de ensayo 1.0.${{ github.run_number }}" --notes "APK para Android 8 o superior."

@@ -1,0 +1,10 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'pe.s7ex.ensayo'
+    compileSdk 35
+    defaultConfig { applicationId 'pe.s7ex.ensayo'; minSdk 26; targetSdk 35; versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int); versionName '1.0.' + versionCode }
+    def clave = System.getenv('CLAVE_FIRMA')
+    signingConfigs { if (clave) { propia { storeFile file('firma.p12'); storeType 'pkcs12'; storePassword clave; keyAlias 'ensayo'; keyPassword clave } } }
+    buildTypes { release { minifyEnabled false; signingConfig clave ? signingConfigs.propia : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

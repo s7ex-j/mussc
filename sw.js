@@ -1,0 +1,63 @@
+// Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
+const V = 'sala-v1';
+const BASE = [
+  './',
+  'css/app.css',
+  'fonts/gabarito.woff2',
+  'fonts/figtree.woff2',
+  'vendor/supabase.js',
+  'vendor/osmd.js',
+  'img/icono.svg',
+  'img/icono-192.png',
+  'manifest.webmanifest',
+  ...['musica', 'motor', 'datos', 'audio', 'letra', 'video', 'partitura', 'practica', 'app'].map(n => `js/${n}.js`),
+];
+self.addEventListener('install', e =>
+  e.waitUntil(
+    caches
+      .open(V)
+      .then(c => c.addAll(BASE))
+      .then(() => self.skipWaiting()),
+  ),
+);
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then(ks => Promise.all(ks.filter(k => k.startsWith('sala-') && k !== V).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (u.origin !== location.origin) return;
+  if (e.request.method === 'POST' && u.pathname.endsWith('/compartir')) {
+    e.respondWith(
+      (async () => {
+        const f = await e.request.formData(),
+          a = f.get('audio'),
+          c = await caches.open('compartido');
+        await c.put(
+          'datos',
+          new Response(JSON.stringify({ title: f.get('title'), text: f.get('text'), url: f.get('url'), nombre: a?.name })),
+        );
+        if (a?.size) await c.put('archivo', new Response(a));
+        return Response.redirect('./#compartido', 303);
+      })(),
+    );
+    return;
+  }
+  if (e.request.method !== 'GET' || u.pathname.includes('/_compartido/')) return;
+  // Primero la red, para tener siempre la última versión; si no hay, lo guardado
+  e.respondWith(
+    fetch(e.request)
+      .then(r => {
+        if (r.ok && r.status === 200) {
+          const k = r.clone();
+          e.waitUntil(caches.open(V).then(c => c.put(e.request, k)));
+        }
+        return r;
+      })
+      .catch(() => caches.match(e.request, { ignoreSearch: true })),
+  );
+});

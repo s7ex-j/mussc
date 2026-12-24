@@ -1,0 +1,137 @@
+package pe.s7ex.ensayo;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Abre la web de Sala de ensayo y le entrega lo que otras apps comparten. */
+public class Principal extends Activity {
+    private static final String HOST = "s7ex-j.github.io";
+    private static final String BASE = "https://" + HOST + "/sala-de-ensayo/";
+    private WebView web;
+    private ValueCallback<Uri[]> archivos;
+    private PermissionRequest microfono;
+    private Uri audio;
+
+    @Override
+    protected void onCreate(Bundle estado) {
+        super.onCreate(estado);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // en un ensayo la pantalla no debe apagarse
+        web = new WebView(this);
+        web.setBackgroundColor(0xff1c0a12);
+        setContentView(web);
+        if (Build.VERSION.SDK_INT >= 30) {
+            web.setOnApplyWindowInsetsListener((v, i) -> {
+                android.graphics.Insets b = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                ((android.view.View) v.getParent()).setPadding(b.left, b.top, b.right, b.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (!r.isForMainFrame() || HOST.equals(r.getUrl().getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) { return true; }
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (audio == null || !HOST.equals(r.getUrl().getHost()) || !String.valueOf(r.getUrl().getPath()).endsWith("/_compartido/audio")) return null;
+                try {
+                    InputStream in = getContentResolver().openInputStream(audio);
+                    Map<String, String> h = new HashMap<>();
+                    h.put("X-Nombre", Uri.encode(nombre(audio)));
+                    audio = null;
+                    return new WebResourceResponse("audio/mpeg", null, 200, "OK", h, in);
+                } catch (Exception e) { return null; }
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest p) {
+                boolean pide = false;
+                for (String x : p.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x)) pide = true;
+                if (!pide || !HOST.equals(p.getOrigin().getHost())) { p.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { p.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE}); return; }
+                microfono = p;
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 2);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (archivos != null) archivos.onReceiveValue(null);
+                archivos = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try { startActivityForResult(i, 1); } catch (Exception e) { archivos = null; return false; }
+                return true;
+            }
+        });
+        if (estado != null) web.restoreState(estado); else if (!recibe(getIntent())) web.loadUrl(BASE);
+    }
+
+    private String nombre(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (Exception e) { /* sin nombre */ }
+        return "Audio compartido";
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean recibe(Intent i) {
+        if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return false;
+        Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        String t = i.getStringExtra(Intent.EXTRA_TEXT);
+        String h;
+        if (u != null && "content".equals(u.getScheme())) { audio = u; h = "compartido-audio"; } else if (t != null) h = "compartido=" + Uri.encode(t); else return false;
+        // «?r» distinto obliga a abrir la página otra vez aunque ya estuviera en ella
+        web.loadUrl(BASE + "?r=" + System.currentTimeMillis() + "#" + h);
+        return true;
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); recibe(i); }
+
+    @Override
+    protected void onActivityResult(int cod, int res, Intent d) {
+        super.onActivityResult(cod, res, d);
+        if (cod != 1 || archivos == null) return;
+        archivos.onReceiveValue(res == RESULT_OK && d != null && d.getData() != null ? new Uri[] {d.getData()} : null);
+        archivos = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int cod, String[] ps, int[] rs) {
+        if (cod != 2 || microfono == null) return;
+        if (rs.length > 0 && rs[0] == PackageManager.PERMISSION_GRANTED) microfono.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE}); else microfono.deny();
+        microfono = null;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+}
