@@ -171,6 +171,21 @@ await A.click('.menu [data-a=compartir]');
 await A.waitForTimeout(800);
 await A.goto(WEB + '#inicio');
 
+// Con la app ya guardada, la página queda aislada para usar varios núcleos: YouTube tiene que seguir funcionando
+await intenta('segunda visita aislada y con YouTube', async () => {
+  const p = await A.context().newPage();
+  await p.goto(WEB + '#inicio');
+  await p.waitForTimeout(3000);
+  await p.reload();
+  await p.waitForTimeout(1500);
+  const ais = await p.evaluate(() => crossOriginIsolated);
+  await p.goto(WEB + '?r=1#compartido=' + encodeURIComponent('https://youtu.be/M7lc1UVf-VE'));
+  await p.waitForFunction(() => Video.dur() > 0, null, { timeout: 30000 });
+  const d = await p.evaluate(() => Video.dur());
+  await p.screenshot({ path: 'capturas/0b-youtube.png' });
+  await p.close();
+  return `aislada ${ais}, video de ${d} s`;
+});
 if (process.argv[2] === 'web') process.exit(fallas.length ? 1 : 0);
 // ---- teléfono con el APK
 // recién encendido, Android todavía reconfigura cosas y reinicia pantallas
