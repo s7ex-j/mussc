@@ -436,6 +436,11 @@
     return out;
   }
   // Vista por compases, como un cifrado: barra, acorde donde cambia y una raya por cada pulso que se sostiene
+  // Nombre del acorde a la medida de su lugar: la raíz grande y lo demás más chico. n: pulsos libres hasta el siguiente
+  const cifra = (t, n) => {
+    const m = /^((?:Do|Re|Mi|Fa|Sol|La|Si|[A-G])[#b]?m?(?!aj))(.*)$/.exec(t) || [, t, ''];
+    return `<span class="cif" style="--l:${(m[1].length * 0.64 + m[2].length * 0.36).toFixed(2)};--n:${Math.min(n, 2)}">${esc(m[1])}${m[2] ? `<small>${esc(m[2])}</small>` : ''}</span>`;
+  };
   function compases(c, prac) {
     const o = rejilla(c);
     if (!o.t.length) return '<p>Para ver los compases, la canción necesita audio o tiempos.</p>';
@@ -449,13 +454,24 @@
       const a = b <= 0 ? 0 : o.t[b],
         z = o.t[sg] ?? Infinity;
       let cel = '';
+      let tapa = -1;
+      const libres = q => {
+        let n = 1;
+        while (q + n < sg && !cambia(q + n)) n++;
+        return n;
+      };
+      const cambia = q => o.en[q] && (o.en[q].x.c !== act?.x.c || o.en[q].x.d);
       for (let q = b; q < sg; q++) {
         // un acorde escrito otra vez al empezar un verso no es un cambio
         const e = o.en[q]?.x.c === act?.x.c && !o.en[q]?.x.d ? null : o.en[q];
         if (e) act = e;
+        const nom = e && txt(c, M.leer(act.x.c));
+        if (nom?.length > 3) tapa = q + 1; // el nombre largo ocupa también la raya siguiente
         cel +=
           q >= 0 && q < o.t.length
-            ? `<button class="cel${e ? ' nue' : ''}${e?.x.d ? ' d' : ''}" ${prac ? `data-q="${q}" data-p` : `id="b${q}" data-a`}="aqui" data-t="${o.t[q]}"${e ? '' : ' tabindex="-1" aria-hidden="true"'}>${e ? esc(txt(c, M.leer(act.x.c))) : '/'}</button>`
+            ? `<button class="cel${e ? ' nue' : ''}${e?.x.d ? ' d' : ''}" ${prac ? `data-q="${q}" data-p` : `id="b${q}" data-a`}="aqui" data-t="${o.t[q]}"${e ? '' : ' tabindex="-1" aria-hidden="true"'}>${
+                e ? cifra(nom, libres(q)) : tapa === q ? '' : '/'
+              }</button>`
             : '<span class="cel"></span>';
       }
       let tit = '';
