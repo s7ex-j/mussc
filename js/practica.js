@@ -627,7 +627,7 @@ const Practica = (() => {
       ],
       act = vis.hoja === 'mel' ? vis.parte : vis.hoja,
       n = Arreglo.nombre(vis.parte);
-    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${vis.hoja === 'mel' ? `<button data-p="facil" aria-pressed="${F.facil}">Simple</button>` : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="baja">${U.ic('download')}MusicXML</button>${window.Equipo ? '' : `<button data-p="imprime">Imprimir o PDF</button>`}${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${vis.hoja === 'mel' ? `<button data-p="facil" aria-pressed="${F.facil}">Simple</button>` : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}Descargar PDF</button><button data-p="baja">MusicXML</button>${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
     if (vis.hoja === 'mel') sugiere();
     let hora;
     if (vis.hoja === 'par') {
@@ -960,18 +960,44 @@ const Practica = (() => {
       vis = { hoja: vis.hoja, parte: vis.parte };
       pinta();
     },
-    imprime: () => print(),
+    pdf: async b => {
+      if (!vis.osmd || b.disabled) return;
+      b.disabled = true;
+      U.aviso('Preparando el PDF…');
+      await new Promise(f => setTimeout(f, 60));
+      try {
+        const mel = vis.hoja === 'mel',
+          tr = (I().tr || 0) - (mel ? cp : 0),
+          que = mel ? `${Arreglo.nombre(vis.parte)}, para ${I().n.toLowerCase()}` : vis.hoja === 'ac' ? 'Acordes y bajo' : '',
+          pdf = await Pdf.deXml({
+            xml: xmlA,
+            titulo: c.titulo,
+            sub: [
+              c.artista,
+              que,
+              `Tono ${U.nt(M.moverTono(tono(), tr))}`,
+              `${Math.round(c.par && vis.hoja === 'par' ? c.par.bpm : c.bpm)} pulsos por minuto`,
+            ]
+              .filter(Boolean)
+              .join('.  '),
+            marcas: U.mapa(c),
+            hora: vis.hora,
+            propia: vis.hoja !== 'par',
+          });
+        U.descarga(pdf, `${c.titulo}${mel ? ' - ' + Arreglo.nombre(vis.parte) : ''}.pdf`);
+      } catch (e) {
+        console.error(e);
+        U.aviso('No se pudo crear el PDF. Prueba con MusicXML.', 6000);
+      }
+      b.disabled = false;
+    },
     sacaMel: () => {
       const x = c;
       cerrar();
       U.separar(x);
     },
     baja: () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([xmlA], { type: 'application/vnd.recordare.musicxml+xml' }));
-      a.download = c.titulo.replace(/[^\p{L}\p{N} ._-]/gu, '') + '.musicxml';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      U.descarga(new Blob([xmlA], { type: 'application/vnd.recordare.musicxml+xml' }), c.titulo + '.musicxml');
     },
     zoom: b => {
       const m = vis.osmd;

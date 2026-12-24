@@ -1,4 +1,4 @@
-"""Motor opcional en la nube para Sala de ensayo, en tu propia cuenta de Modal.
+"""Motor opcional en la nube para Mussc, en tu propia cuenta de Modal.
 
 Separa la canción en seis pistas (HTDemucs, MIT) y escribe las notas de cada instrumento (Dettato, Apache-2.0).
 Solo cobra mientras trabaja. Pasos para instalarlo: nube/README.md

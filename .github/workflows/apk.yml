@@ -22,8 +22,8 @@ jobs:
         if: env.FIRMA_P12 != ''
         run: echo "$FIRMA_P12" | base64 -d > android/app/firma.p12
       - run: gradle -p android assembleRelease --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk sala-de-ensayo.apk
+      - run: cp android/app/build/outputs/apk/release/app-release.apk mussc.apk
       - uses: actions/upload-artifact@v4
-        with: { name: apk, path: sala-de-ensayo.apk }
+        with: { name: apk, path: mussc.apk }
       - name: Publicar en Releases
-        run: gh release create "v1.0.${{ github.run_number }}" sala-de-ensayo.apk --title "Sala de ensayo 1.0.${{ github.run_number }}" --notes "APK para Android 8 o superior."
+        run: gh release create "v1.0.${{ github.run_number }}" mussc.apk --title "Mussc 1.0.${{ github.run_number }}" --notes "APK para Android 8 o superior."

@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v16';
+const V = 'sala-v17';
 const BASE = [
   './',
   'app.html',
@@ -24,6 +24,7 @@ const BASE = [
     'partitura',
     'pistas',
     'nube',
+    'pdf',
     'practica',
     'app',
   ].map(n => `js/${n}.js`),

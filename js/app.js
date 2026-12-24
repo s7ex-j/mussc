@@ -1464,7 +1464,7 @@
       id = rutaId(),
       act = id || ruta === 'editor' ? 'canciones' : ['grupo', 'fecha'].includes(ruta) ? 'inicio' : ruta;
     document.documentElement.style.setProperty('--gc', COL[g?.color] || COL.naranja);
-    $('#marca').innerHTML = `${foto(g)}<span>${esc(g?.nombre || 'Sala de ensayo')}</span>`;
+    $('#marca').innerHTML = `${foto(g)}<span>${esc(g?.nombre || 'Mussc')}</span>`;
     document
       .querySelectorAll('#lado nav a,#tabs a')
       .forEach(a =>
@@ -3645,7 +3645,27 @@
   });
   addEventListener('hashchange', ruteo);
   const mia = c => R.id === c.id;
+  // Entrega un archivo: en el APK, Android pregunta dónde guardarlo; en el navegador, va a Descargas
+  async function descarga(b, nombre) {
+    nombre = nombre.replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
+    if (window.Equipo) {
+      if (!Equipo.guarda)
+        return aviso('Para guardar archivos, instala la versión nueva de la app desde la página de Mussc.', 7000);
+      const u = new Uint8Array(await b.arrayBuffer());
+      $('#aviso').hidden = true;
+      if (!Equipo.guarda(window.__llave, nombre, b.type || 'application/octet-stream', A._.B64.de(u)))
+        aviso('No se pudo guardar el archivo.');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = nombre;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    aviso(`Descargado: ${nombre}`);
+  }
   Practica.une({
+    descarga,
     esc,
     aviso,
     ic,

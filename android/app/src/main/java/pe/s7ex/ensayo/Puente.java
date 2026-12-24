@@ -51,6 +51,17 @@ final class Puente {
 
     @JavascriptInterface public void completa(boolean si) { app.runOnUiThread(() -> app.completa(si)); }
 
+    /** Guarda un archivo donde la persona elija. */
+    @JavascriptInterface
+    public boolean guarda(String k, String nombre, String tipo, String b64) {
+        if (!llave.equals(k)) return false;
+        try {
+            byte[] b = Base64.decode(b64, Base64.DEFAULT);
+            app.runOnUiThread(() -> app.guarda(nombre, tipo, b));
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     private long faltan(String[][] cuales) {
         long s = 0;
         for (String[] m : cuales) if (new File(mod, m[0]).length() != Long.parseLong(m[2])) s += Long.parseLong(m[2]);

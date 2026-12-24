@@ -429,9 +429,29 @@ const ensaya = async (p, foto) => {
   const d2 = await dibujada();
   await p.waitForTimeout(500);
   await foto('partitura-bajo');
+  // el PDF: Android pregunta dónde guardarlo y se acepta la carpeta que propone
+  await p.evaluate(() => document.querySelector('[data-p=pdf]').click());
+  let hecho = '';
+  for (let i = 0; i < 25 && !hecho; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      adb('shell', 'uiautomator dump /sdcard/v.xml');
+      const x = String(adb('shell', 'cat /sdcard/v.xml')),
+        b = /text="(?:SAVE|Save|GUARDAR|Guardar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(x);
+      if (b) {
+        writeFileSync('capturas/8-telefono-guardar.png', adb('exec-out', 'screencap', '-p'));
+        adb('shell', `input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`);
+        await new Promise(r => setTimeout(r, 2500));
+      }
+      hecho = String(adb('shell', 'find /sdcard/Download /sdcard/Documents -name "*.pdf" -size +8k 2>/dev/null; true')).trim();
+    } catch {}
+  }
+  if (!hecho) throw new Error('no se guardó el PDF');
+  const cab = String(adb('shell', `head -c 5 "${hecho.split('\n')[0]}"`));
+  if (cab !== '%PDF-') throw new Error('PDF raro: ' + cab);
   await p.waitForTimeout(500);
   if (t < 1 || C.comp !== 4 || C.mel < 8) throw new Error(JSON.stringify({ t, ...C }));
-  return `${C.mel} notas de voz, ${C.unos} compases de ${C.comp}; ${S.hay} pistas en ${seg} s, notas de ${S.pis.join(', ')}; partituras en ${d1} y ${d2}`;
+  return `${C.mel} notas de voz, ${C.unos} compases de ${C.comp}; ${S.hay} pistas en ${seg} s, notas de ${S.pis.join(', ')}; partituras en ${d1} y ${d2}; PDF guardado en ${hecho.split('\n')[0]}`;
 };
 await intenta('práctica, melodía, partitura e instrumentos separados en el teléfono', () =>
   ensaya(T, async n => foto('8-telefono-' + n)),

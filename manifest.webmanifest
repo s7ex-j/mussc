@@ -1,7 +1,7 @@
 {
   "id": "/sala-de-ensayo/",
-  "name": "Sala de ensayo",
-  "short_name": "Ensayo",
+  "name": "Mussc",
+  "short_name": "Mussc",
   "description": "Acordes, letra y atril en vivo para grupos musicales",
   "lang": "es",
   "start_url": "./app.html#inicio",

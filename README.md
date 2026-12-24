@@ -1,4 +1,4 @@
-# Sala de ensayo
+# Mussc
 
 Web y app para grupos musicales. De una canción saca los acordes, el pulso, el tono y la letra; cada músico la ve en su instrumento, y todos avanzan en la misma línea al mismo tiempo.
 
@@ -16,7 +16,7 @@ Web y app para grupos musicales. De una canción saca los acordes, el pulso, el 
 - **En vivo.** Uno guía y los demás siguen en su atril, conectados directo entre ellos.
 - **Práctica.** Acordes con su postura y los compases que avanzan, la melodía según el instrumento (agujeros de la quena, tubos de la zampoña, teclas, trastes) o la partitura con cursor. Con la grabación o con metrónomo, más lento, repitiendo compases, o esperando a quien toca por micrófono o teclado MIDI.
 - **Instrumentos por separado.** Batería, bajo, guitarra, piano, voz y el resto, cada uno con su volumen. La primera vez baja un modelo de 59 MB.
-- **Partitura de cada instrumento.** Escribe lo que toca cada uno: tablatura para guitarra, bajo y charango, dos manos para piano, tubos para zampoña, y la melodía con letra para los vientos. Se imprime o se descarga en MusicXML. También lee MusicXML y MIDI.
+- **Partitura de cada instrumento.** Escribe lo que toca cada uno: tablatura para guitarra, bajo y charango, dos manos para piano, tubos para zampoña, y la melodía con letra para los vientos. Se descarga en PDF (hojas A4) o MusicXML. También lee MusicXML y MIDI.
 - **YouTube.** El video suena en su reproductor oficial y la app lo escucha por el micrófono.
 - **Voz.** Mide el registro y arma el calentamiento según las canciones del ensayo.
 
@@ -35,6 +35,7 @@ HTML, CSS y JavaScript sin paso de compilación.
 | `js/arma.js` | Une las pasadas, corta versos, vota entre repeticiones y arma la hoja |
 | `js/letra.js` | Versión ligera: Whisper con Transformers.js |
 | `js/partitura.js`, `js/practica.js` | MusicXML, MIDI y práctica |
+| `js/pdf.js` | Pasa la partitura a PDF, con trazos y no como imagen |
 | `js/datos.js` | IndexedDB en cada equipo, registros firmados y sincronización directa |
 | `android/` | App Android: abre la web, recibe «Compartir» y analiza con código nativo (`Oido.java`) |
 
@@ -68,3 +69,7 @@ El flujo **Teléfono** de Actions instala el APK en un emulador de Android y ens
 Modelos: [HTDemucs de seis pistas](https://github.com/facebookresearch/demucs) de Meta (MIT) para separar instrumentos y [Basic Pitch](https://github.com/spotify/basic-pitch) de Spotify (Apache-2.0) para sus notas, [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC BY 4.0), convertido por sherpa-onnx, [Spleeter](https://github.com/deezer/spleeter) de Deezer (MIT) y [Beat This!](https://github.com/CPJKU/beat_this) del CPJKU de Linz (MIT), versión pequeña, para los compases.
 
 Bibliotecas: ONNX Runtime (MIT), Trystero (MIT), OpenSheetMusicDisplay (BSD-3), Transformers.js (Apache-2.0), Lucide (ISC). Tipografías Gabarito y Figtree (OFL).
+
+## Autor y licencia
+
+Hecho por [Jharol Vilca Ramos](https://github.com/s7ex-j). Código con licencia [Apache 2.0](LICENSE): puedes usarlo, cambiarlo y distribuirlo si conservas el aviso de autoría ([NOTICE](NOTICE)). Las bibliotecas y los modelos de terceros mantienen la suya: [TERCEROS.md](TERCEROS.md).

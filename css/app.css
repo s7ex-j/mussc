@@ -2553,27 +2553,6 @@ button.lin {
   background: var(--ink);
   color: var(--osc);
 }
-@media print {
-  body > *:not(#practica) {
-    display: none !important;
-  }
-  .pArr,
-  .pAba,
-  .tiraM,
-  .cursorP {
-    display: none !important;
-  }
-  #practica,
-  .pv,
-  .pap {
-    position: static !important;
-    display: block !important;
-    overflow: visible !important;
-    padding: 0;
-    background: #fff;
-  }
-}
-
 .pArr small {
   display: block;
   white-space: nowrap;

@@ -23,7 +23,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Abre la web de Sala de ensayo y le entrega lo que otras apps comparten. */
+/** Abre la web de Mussc y le entrega lo que otras apps comparten. */
 public class Principal extends Activity {
     private static final String HOST = "s7ex-j.github.io";
     private static final String BASE = "https://" + HOST + "/sala-de-ensayo/";
@@ -125,6 +125,16 @@ public class Principal extends Activity {
         web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
     }
 
+    private byte[] porGuardar;
+
+    /** Pregunta dónde guardar un archivo que hizo la página (PDF o MusicXML). */
+    @SuppressWarnings("deprecation")
+    void guarda(String nombre, String tipo, byte[] datos) {
+        porGuardar = datos;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(tipo).putExtra(Intent.EXTRA_TITLE, nombre);
+        try { startActivityForResult(i, 3); } catch (Exception e) { porGuardar = null; }
+    }
+
     @SuppressWarnings("deprecation")
     void completa(boolean si) {
         web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
@@ -172,6 +182,15 @@ public class Principal extends Activity {
     @Override
     protected void onActivityResult(int cod, int res, Intent d) {
         super.onActivityResult(cod, res, d);
+        if (cod == 3) {
+            byte[] b = porGuardar;
+            porGuardar = null;
+            if (res != RESULT_OK || d == null || d.getData() == null || b == null) return;
+            String m = "Guardado";
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(d.getData())) { o.write(b); } catch (Exception e) { m = "No se pudo guardar"; }
+            android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         if (cod != 1 || archivos == null) return;
         archivos.onReceiveValue(res == RESULT_OK && d != null && d.getData() != null ? new Uri[] {d.getData()} : null);
         archivos = null;
