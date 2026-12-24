@@ -173,7 +173,8 @@ await A.goto(WEB + '#inicio');
 
 // Con la app ya guardada, la página queda aislada para usar varios núcleos: YouTube tiene que seguir funcionando
 await intenta('segunda visita aislada y con YouTube', async () => {
-  const p = await A.context().newPage();
+  const cx = await A.context().browser().newContext(),
+    p = await cx.newPage();
   await p.goto(WEB + '#inicio');
   await p.waitForTimeout(3000);
   await p.reload();
