@@ -25,5 +25,7 @@ jobs:
           disable-animations: true
           script: cd ../prueba && node telefono.mjs app.apk
       - if: always()
+        run: cp -r ../prueba/capturas .
+      - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: capturas, path: ../prueba/capturas }
+        with: { name: capturas, path: capturas }

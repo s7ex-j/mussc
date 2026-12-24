@@ -194,7 +194,11 @@ await intenta('compartir un audio con el APK', async () => {
   );
   await T.waitForTimeout(5000);
   await vuelve();
-  await T.waitForSelector('#esc', { timeout: 120000 });
+  await T.waitForSelector('#esc', { timeout: 60000 }).catch(async e => {
+    console.log('      pantalla:', await T.evaluate(() => location.href + ' | ' + document.querySelector('#aviso').textContent));
+    console.log(String(adb('logcat', '-d', '-s', 'Ensayo:*', 'chromium:*', 'ActivityTaskManager:W')).slice(-2500));
+    throw e;
+  });
   return (await T.innerText('.tit dl')).replace(/\s+/g, ' ');
 });
 foto('5-telefono-audio');

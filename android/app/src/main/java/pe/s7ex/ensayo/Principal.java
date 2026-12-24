@@ -66,15 +66,13 @@ public class Principal extends Activity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                if (audio == null || !HOST.equals(r.getUrl().getHost()) || !String.valueOf(r.getUrl().getPath()).endsWith("/_compartido/audio")) return null;
-                try {
-                    InputStream in = getContentResolver().openInputStream(audio);
-                    Map<String, String> h = new HashMap<>();
-                    h.put("X-Nombre", Uri.encode(nombre(audio)));
-                    audio = null;
-                    return new WebResourceResponse("audio/mpeg", null, 200, "OK", h, in);
-                } catch (Exception e) { return null; }
+                return compartido(r);
             }
+        });
+        // con el service worker activo, algunos pedidos pasan por él y no por el WebViewClient
+        android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(new android.webkit.ServiceWorkerClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return compartido(r); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -103,6 +101,19 @@ public class Principal extends Activity {
     private void horizontal(boolean si) {
         setRequestedOrientation(si ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         web.setSystemUiVisibility(si ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
+    }
+
+    private synchronized WebResourceResponse compartido(WebResourceRequest r) {
+        if (audio == null || !HOST.equals(r.getUrl().getHost()) || !String.valueOf(r.getUrl().getPath()).endsWith("/_compartido/audio")) return null;
+        try {
+            InputStream in = getContentResolver().openInputStream(audio);
+            Map<String, String> h = new HashMap<>();
+            h.put("X-Nombre", Uri.encode(nombre(audio)));
+            return new WebResourceResponse("audio/mpeg", null, 200, "OK", h, in);
+        } catch (Exception e) {
+            android.util.Log.w("Ensayo", "No pude leer el audio compartido", e);
+            return null;
+        }
     }
 
     private String nombre(Uri u) {

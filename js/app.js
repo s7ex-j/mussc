@@ -1664,6 +1664,7 @@
       if (h.startsWith('compartido=')) return recibe({ texto: decodeURIComponent(h.slice(11)) });
       if (h === 'compartido-audio') {
         const q = await fetch('_compartido/audio');
+        if (!q.ok) return aviso('No pude leer ese audio. Guárdalo en el teléfono y súbelo desde «Añadir canción».', 7000);
         return recibe({ blob: await q.blob(), nombre: decodeURIComponent(q.headers.get('X-Nombre') || '') });
       }
       const k = await caches.open('compartido'),
