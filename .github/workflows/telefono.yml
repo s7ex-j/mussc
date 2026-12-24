@@ -1,5 +1,8 @@
 name: Teléfono
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      solo_web: { type: boolean, default: false, description: Solo el navegador }
 permissions: { contents: read }
 jobs:
   ensayo:
@@ -17,7 +20,10 @@ jobs:
       - run: sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
       - run: gh release download --pattern '*.apk' --output ../prueba/app.apk
         env: { GH_TOKEN: "${{ github.token }}" }
-      - uses: reactivecircus/android-emulator-runner@v2
+      - if: inputs.solo_web
+        run: cd ../prueba && node telefono.mjs web
+      - if: ${{ !inputs.solo_web }}
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis

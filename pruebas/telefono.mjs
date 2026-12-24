@@ -125,6 +125,11 @@ const args = ['--autoplay-policy=no-user-gesture-required', '--disable-features=
 const abre = async () => {
   const b = await chromium.launch({ args }),
     p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  p.on('console', m => m.type() === 'error' && console.log('       consola:', m.text().slice(0, 300)));
+  p.on(
+    'requestfailed',
+    r => /onnx|ort|tokens|oido/.test(r.url()) && console.log('       no bajó:', r.url().slice(0, 140), r.failure()?.errorText),
+  );
   p.on('pageerror', e => di(false, 'error de página: ' + e.message));
   return p;
 };
@@ -144,7 +149,15 @@ di(true, 'A analiza el audio: ' + (await A.innerText('.tit dl')).replace(/\s+/g,
 await intenta('el navegador saca la letra solo con el audio', async () => {
   const t = Date.now();
   await A.click('dialog button[value=si]');
-  await A.waitForFunction(() => Object.values(D.S.mias).some(c => c.completa), null, { timeout: 600000 });
+  let u = '';
+  for (;;) {
+    await A.waitForTimeout(2000);
+    const x = await A.evaluate(() => document.querySelector('#foT')?.textContent || '');
+    if (x.replace(/\d+/g, '') !== u.replace(/\d+/g, '')) console.log(`       ${Math.round((Date.now() - t) / 1000)} s ${x}`);
+    u = x;
+    if (!x || Date.now() - t > 900000) break;
+  }
+  if (!(await versos(A))) throw new Error(await A.innerText('#aviso'));
   const v = await versos(A),
     q = acierto(v.ls);
   console.log('      ', JSON.stringify(v), 'aislada:', await A.evaluate(() => crossOriginIsolated));
@@ -158,6 +171,7 @@ await A.click('.menu [data-a=compartir]');
 await A.waitForTimeout(800);
 await A.goto(WEB + '#inicio');
 
+if (process.argv[2] === 'web') process.exit(fallas.length ? 1 : 0);
 // ---- teléfono con el APK
 // recién encendido, Android todavía reconfigura cosas y reinicia pantallas
 await new Promise(r => setTimeout(r, 45000));
