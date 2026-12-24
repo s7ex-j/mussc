@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v2';
+const V = 'sala-v3';
 const BASE = [
   './',
   'css/app.css',
@@ -16,7 +16,7 @@ self.addEventListener('install', e =>
   e.waitUntil(
     caches
       .open(V)
-      .then(c => c.addAll(BASE))
+      .then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   ),
 );
@@ -50,7 +50,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.pathname.includes('/_compartido/')) return;
   // Primero la red, para tener siempre la última versión; si no hay, lo guardado
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then(r => {
         if (r.ok && r.status === 200) {
           const k = r.clone();
