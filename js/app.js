@@ -1752,7 +1752,7 @@
     n
       ? 'Este teléfono no tiene memoria suficiente para hacerlo.'
       : 'El navegador de un celular no tiene memoria suficiente para hacerlo. La app para Android sí puede.';
-  const APK = 'https://github.com/s7ex-j/sala-de-ensayo/releases/latest';
+  const APK = 'https://github.com/s7ex-j/mussc/releases/latest';
   // Separar la voz sin buscar la letra: 40 MB en vez de 711
   async function pideSeparar(c) {
     if (fondo) return aviso('Ya estoy escuchando una canción. Espera a que termine.');
@@ -2751,7 +2751,7 @@
     nube: () => {
       const n = Nube.da();
       dlg.onclose = null;
-      dlg.innerHTML = `<form class="pila" id="fNu"><div class="fila"><h2 class="cr">Motor en la nube</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p>Opcional. Una tarjeta gráfica en tu propia cuenta de Modal separa los instrumentos y escribe sus notas con un modelo más exacto. Si lo activas, la canción que analices se envía a esa cuenta.</p><p><a href="https://github.com/s7ex-j/sala-de-ensayo/tree/main/nube" target="_blank" rel="noopener">Cómo instalarlo</a></p><label>Dirección<input id="nuU" type="url" placeholder="https://….modal.run" value="${esc(n?.url || '')}" autocomplete="off"></label><label>Llave<input id="nuL" type="password" value="${esc(n?.llave || '')}" autocomplete="off"></label><p id="nuE" role="status" class="sua">Se guardan solo en este equipo.</p><div class="fila"><button class="f">Probar y guardar</button>${n ? '<button type="button" data-a="sinNube">Dejar de usarlo</button>' : ''}</div></form>`;
+      dlg.innerHTML = `<form class="pila" id="fNu"><div class="fila"><h2 class="cr">Motor en la nube</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p>Opcional. Una tarjeta gráfica en tu propia cuenta de Modal separa los instrumentos y escribe sus notas con un modelo más exacto. Si lo activas, la canción que analices se envía a esa cuenta.</p><p><a href="https://github.com/s7ex-j/mussc/tree/main/nube" target="_blank" rel="noopener">Cómo instalarlo</a></p><label>Dirección<input id="nuU" type="url" placeholder="https://….modal.run" value="${esc(n?.url || '')}" autocomplete="off"></label><label>Llave<input id="nuL" type="password" value="${esc(n?.llave || '')}" autocomplete="off"></label><p id="nuE" role="status" class="sua">Se guardan solo en este equipo.</p><div class="fila"><button class="f">Probar y guardar</button>${n ? '<button type="button" data-a="sinNube">Dejar de usarlo</button>' : ''}</div></form>`;
       if (!dlg.open) dlg.showModal();
     },
     sinNube: () => {

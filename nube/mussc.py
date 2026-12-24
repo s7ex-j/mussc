@@ -10,7 +10,7 @@ import subprocess
 
 import modal
 
-app = modal.App("sala-de-ensayo")
+app = modal.App("mussc")
 PISTAS = {"drums": "bateria", "bass": "bajo", "other": "otros", "vocals": "voz", "guitar": "guitarra", "piano": "piano"}
 TOPE_MB, TOPE_MIN = 60, 12
 
@@ -82,7 +82,7 @@ class Motor:
         return {"pistas": pistas, "notas": notas}
 
 
-@app.function(image=web, secrets=[modal.Secret.from_name("sala-llave", required_keys=["LLAVE"])], max_containers=2)
+@app.function(image=web, secrets=[modal.Secret.from_name("mussc-llave", required_keys=["LLAVE"])], max_containers=2)
 @modal.asgi_app()
 def servicio():
     return hace_web(lambda a: Motor().trabaja.spawn(a).object_id, lambda i: modal.FunctionCall.from_id(i).get(timeout=0))

@@ -3,8 +3,8 @@ import { chromium, _android } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
-const WEB = 'https://s7ex-j.github.io/sala-de-ensayo/',
-  PKG = 'pe.s7ex.ensayo',
+const WEB = 'https://s7ex-j.github.io/mussc/',
+  PKG = 'pe.s7ex.mussc',
   t0 = Date.now(),
   fallas = [];
 mkdirSync('capturas', { recursive: true });
@@ -27,7 +27,7 @@ const registro = () => {
   try {
     writeFileSync('capturas/registro.txt', adb('logcat', '-d'));
     console.log(String(adb('logcat', '-d', '-b', 'crash')).slice(-3000));
-    console.log(String(adb('shell', `logcat -d | grep -E 'pe.s7ex.ensayo|lowmemorykiller|WebViewUpdate' | tail -25`)));
+    console.log(String(adb('shell', `logcat -d | grep -E 'pe.s7ex.mussc|lowmemorykiller|WebViewUpdate' | tail -25`)));
   } catch {}
 };
 process.on('uncaughtException', e => {

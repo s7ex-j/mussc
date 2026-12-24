@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v17';
+const V = 'mussc-v18';
 const BASE = [
   './',
   'app.html',
@@ -41,7 +41,7 @@ self.addEventListener('activate', e =>
   e.waitUntil(
     caches
       .keys()
-      .then(ks => Promise.all(ks.filter(k => k.startsWith('sala-') && k !== V).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => /^(sala|mussc)-/.test(k) && k !== V).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   ),
 );

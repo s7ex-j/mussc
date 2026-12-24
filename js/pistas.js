@@ -53,7 +53,7 @@ const Pistas = (() => {
     v.setUint32(12, 48000, true);
     tag.set(letras('OpusTags'));
     tag[8] = 4;
-    tag.set(letras('sala'), 12);
+    tag.set(letras('muss'), 12);
     pag([cab], 0, 2, 0);
     pag([tag], 0, 0, 1);
     // un segundo por página

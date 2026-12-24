@@ -1,4 +1,4 @@
-package pe.s7ex.ensayo;
+package pe.s7ex.mussc;
 
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;

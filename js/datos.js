@@ -145,7 +145,7 @@ const D = (() => {
   function conecta(g) {
     const e = entrada(g);
     if (sala[g] || !e || !window.Conexion) return;
-    const r = Conexion.joinRoom({ appId: 's7ex-j/sala-de-ensayo', password: e.id + e.h, identity: 'none' }, e.id);
+    const r = Conexion.joinRoom({ appId: 's7ex-j/mussc', password: e.id + e.h, identity: 'none' }, e.id);
     const s = (sala[g] = { r, regs: r.makeAction('regs'), indice: r.makeAction('indice'), vivo: r.makeAction('vivo') });
     const cuenta = () => {
       S.con[g] = Object.keys(r.getPeers()).length;

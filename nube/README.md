@@ -16,12 +16,12 @@ Solo hace falta que lo tenga quien analiza las canciones. El resto del grupo rec
 pip install modal
 modal setup
 python -c "import secrets; print(secrets.token_urlsafe(24))"   # copia lo que sale: es tu llave
-modal secret create sala-llave LLAVE=<tu llave>
-modal deploy nube/sala.py
+modal secret create mussc-llave LLAVE=<tu llave>
+modal deploy nube/mussc.py
 ```
 
 La primera vez tarda varios minutos. Al final muestra una dirección terminada en `.modal.run`.
 
 En la app: una canción → **⋯ → Motor en la nube**, pega la dirección y la llave, y pulsa **Probar y guardar**. La llave queda solo en ese equipo. No la publiques: quien la tenga gasta tu crédito.
 
-Para quitarlo: `modal app stop sala-de-ensayo`.
+Para quitarlo: `modal app stop mussc`.

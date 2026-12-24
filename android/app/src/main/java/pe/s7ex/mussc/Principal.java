@@ -1,4 +1,4 @@
-package pe.s7ex.ensayo;
+package pe.s7ex.mussc;
 
 import android.Manifest;
 import android.app.Activity;
@@ -26,7 +26,7 @@ import java.util.Map;
 /** Abre la web de Mussc y le entrega lo que otras apps comparten. */
 public class Principal extends Activity {
     private static final String HOST = "s7ex-j.github.io";
-    private static final String BASE = "https://" + HOST + "/sala-de-ensayo/";
+    private static final String BASE = "https://" + HOST + "/mussc/";
     private WebView web;
     private Puente puente;
     private ValueCallback<Uri[]> archivos;
@@ -148,7 +148,7 @@ public class Principal extends Activity {
             h.put("X-Nombre", Uri.encode(nombre(audio)));
             return new WebResourceResponse("audio/mpeg", null, 200, "OK", h, in);
         } catch (Exception e) {
-            android.util.Log.w("Ensayo", "No pude leer el audio compartido", e);
+            android.util.Log.w("Mussc", "No pude leer el audio compartido", e);
             return null;
         }
     }
@@ -163,7 +163,7 @@ public class Principal extends Activity {
     @SuppressWarnings("deprecation")
     private boolean recibe(Intent i) {
         // enlace de invitación a un grupo
-        if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && HOST.equals(i.getData().getHost()) && String.valueOf(i.getData().getPath()).startsWith("/sala-de-ensayo")) {
+        if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && HOST.equals(i.getData().getHost()) && String.valueOf(i.getData().getPath()).startsWith("/mussc")) {
             web.loadUrl(BASE + "?r=" + System.currentTimeMillis() + (i.getData().getEncodedFragment() == null ? "" : "#" + i.getData().getEncodedFragment()));
             return true;
         }

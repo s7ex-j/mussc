@@ -11,7 +11,7 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
 <title>Mussc: app para ensayar con tu grupo</title>
 <meta name="description" content="Sube una canción y recibe la letra con sus acordes, los compases y la partitura de cada instrumento. App gratis para Android.">
 <meta name="theme-color" content="#1d1f23">
-<meta property="og:title" content="Mussc"><meta property="og:description" content="Sube la canción y ponte a ensayar: letra, acordes y partitura de cada instrumento."><meta property="og:type" content="website"><meta property="og:url" content="https://s7ex-j.github.io/sala-de-ensayo/"><meta property="og:image" content="https://s7ex-j.github.io/sala-de-ensayo/img/web/portada.png"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Mussc"><meta property="og:description" content="Sube la canción y ponte a ensayar: letra, acordes y partitura de cada instrumento."><meta property="og:type" content="website"><meta property="og:url" content="https://s7ex-j.github.io/mussc/"><meta property="og:image" content="https://s7ex-j.github.io/mussc/img/web/portada.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/icono-192.png">
 <link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/web.css">
@@ -25,7 +25,7 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
     </header>
     <h1 aria-label="Sube la canción y ponte a ensayar"><span class="ver" aria-hidden="true"><span class="ac" data-c="4m"><i>Sube</i></span> <span class="ac" data-c="0"><i>la canción</i></span></span><span class="ver" aria-hidden="true"><span class="ac" data-c="7"><i>y ponte</i></span> <span class="ac" data-c="2"><i>a ensayar</i></span></span></h1>
     <p class="entra">Mussc escucha la grabación y te da la letra con sus acordes, los compases y la partitura de cada instrumento. Tu grupo la recibe con un enlace.</p>
-    <div class="fila"><a class="bt" data-apk href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest/download/mussc.apk">Instalar en Android</a><a class="bt claro" href="app.html">Abrir en el navegador</a></div>
+    <div class="fila"><a class="bt" data-apk href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Instalar en Android</a><a class="bt claro" href="app.html">Abrir en el navegador</a></div>
     <p class="menor">Gratis y sin cuenta. Android 8 o superior<span id="ver"></span>.</p>
   </div>
   <aside class="lado" aria-label="Prueba: toca los acordes del titular">
@@ -86,7 +86,7 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
         <li><h3>Ábrelo y da permiso</h3><p>No está en Play Store, así que Android te pedirá permitir que el navegador instale apps. Es normal la primera vez.</p></li>
         <li><h3>Toca Instalar</h3><p>Las mejoras llegan casi siempre solas al abrirla con internet.</p></li>
       </ol>
-      <div class="fila"><a class="bt negro" href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest/download/mussc.apk">Descargar APK</a><a class="lin" href="https://github.com/s7ex-j/sala-de-ensayo/releases">Ver versiones</a></div>
+      <div class="fila"><a class="bt negro" href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Descargar APK</a><a class="lin" href="https://github.com/s7ex-j/mussc/releases">Ver versiones</a></div>
       <p class="menor">Para sacar la letra, la app descarga unos 700 MB una sola vez y conviene un teléfono con 4 GB de memoria o más. Basta con que lo haga una persona del grupo.</p>
     </div>
     <figure class="qr"><img src="img/web/qr.svg" width="220" height="220" alt="Código QR que abre esta página"><figcaption>¿Estás en la computadora? Escanéalo con tu Android.</figcaption></figure>
@@ -114,8 +114,8 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
 <footer>
   <div class="ancho">
     <p class="gran">Mussc</p>
-    <div class="firma"><p>Hecho por <a href="https://github.com/s7ex-j">Jharol Vilca Ramos</a></p><p>Código abierto con licencia <a href="https://github.com/s7ex-j/sala-de-ensayo/blob/main/LICENSE">Apache 2.0</a>. Las capturas muestran una canción de ejemplo.</p></div>
-    <nav aria-label="Más"><a href="app.html">Abrir en el navegador</a><a href="https://github.com/s7ex-j/sala-de-ensayo">Código en GitHub</a><a href="https://github.com/s7ex-j/sala-de-ensayo/blob/main/TERCEROS.md">Créditos</a></nav>
+    <div class="firma"><p>Hecho por <a href="https://github.com/s7ex-j">Jharol Vilca Ramos</a></p><p>Código abierto con licencia <a href="https://github.com/s7ex-j/mussc/blob/main/LICENSE">Apache 2.0</a>. Las capturas muestran una canción de ejemplo.</p></div>
+    <nav aria-label="Más"><a href="app.html">Abrir en el navegador</a><a href="https://github.com/s7ex-j/mussc">Código en GitHub</a><a href="https://github.com/s7ex-j/mussc/blob/main/TERCEROS.md">Créditos</a></nav>
   </div>
 </footer>
 
@@ -268,7 +268,7 @@ for (const b of document.querySelectorAll('[data-i]'))
 // Fuera de Android el botón lleva a las instrucciones y al código QR
 if (!/Android/i.test(navigator.userAgent)) $('[data-apk]').href = '#instalar';
 if (/iPhone|iPad/.test(navigator.userAgent)) for (const b of todos('.hoja .bt')) b.classList.toggle('claro');
-fetch('https://api.github.com/repos/s7ex-j/sala-de-ensayo/releases/latest')
+fetch('https://api.github.com/repos/s7ex-j/mussc/releases/latest')
   .then(r => (r.ok ? r.json() : null))
   .then(r => {
     if (/^v[\d.]+$/.test(r?.tag_name)) $('#ver').textContent = `, versión ${r.tag_name.slice(1)}`;

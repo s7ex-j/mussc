@@ -2,7 +2,7 @@
 
 Web y app para grupos musicales. De una canción saca los acordes, el pulso, el tono y la letra; cada músico la ve en su instrumento, y todos avanzan en la misma línea al mismo tiempo.
 
-**Página:** https://s7ex-j.github.io/sala-de-ensayo/ · **Android:** [descargar el APK](https://github.com/s7ex-j/sala-de-ensayo/releases/latest) · **Navegador:** [abrir la app](https://s7ex-j.github.io/sala-de-ensayo/app.html)
+**Página:** https://s7ex-j.github.io/mussc/ · **Android:** [descargar el APK](https://github.com/s7ex-j/mussc/releases/latest) · **Navegador:** [abrir la app](https://s7ex-j.github.io/mussc/app.html)
 
 ## Qué hace
 

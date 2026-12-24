@@ -1,4 +1,4 @@
-package pe.s7ex.ensayo;
+package pe.s7ex.mussc;
 
 import android.app.ActivityManager;
 import android.content.Context;
@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Une la página con el código nativo que escucha la canción. Todo pasa en el teléfono: solo se descargan los modelos. */
 final class Puente {
-    private static final String WEB = "https://s7ex-j.github.io/sala-de-ensayo/modelos/",
+    private static final String WEB = "https://s7ex-j.github.io/mussc/modelos/",
         HF = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/";
     // nombre, de dónde, tamaño, huella
     private static final String[][] MODELOS = {
@@ -158,7 +158,7 @@ final class Puente {
                 o = new Oido(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), memoria() < 7_000_000_000L);
                 r = "{\"ok\":" + t.hace(o) + "}";
             } catch (Throwable e) {
-                android.util.Log.w("Ensayo", "No pude escuchar la canción", e);
+                android.util.Log.w("Mussc", "No pude escuchar la canción", e);
                 r = "{\"error\":\"" + (e instanceof OutOfMemoryError ? "memoria" : e instanceof java.io.IOException ? "red" : "oido") + "\"}";
             }
             if (o != null) o.cierra();
