@@ -303,19 +303,32 @@ export async function transcribir(oye, x, voz, avisa = () => {}) {
 const MODELO =
   'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/';
 const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+// Tamaños conocidos: el que anuncia el servidor puede ser el del archivo comprimido
+const PESO = {
+  'voz.onnx': 19681017,
+  'acompanamiento.onnx': 19681024,
+  'joiner.int8.onnx': 6355277,
+  'decoder.int8.onnx': 11845274,
+  'encoder.int8.onnx': 653312901,
+};
 async function baja(u, avisa) {
   const cc = await caches.open('modelos-v1'),
     ya = await cc.match(u);
-  if (ya) return ya.arrayBuffer();
+  if (ya) {
+    const b = await ya.arrayBuffer(),
+      p = PESO[u.split('/').pop()];
+    if (!p || b.byteLength === p) return b;
+    await cc.delete(u);
+  }
   const r = await fetch(u);
   if (!r.ok) throw new Error('modelo');
-  const tot = +r.headers.get('content-length') || 0,
-    [a, b] = tot > 2e6 ? r.body.tee() : [null, null];
+  const tot = PESO[u.split('/').pop()],
+    [a, b] = tot ? r.body.tee() : [null, null];
   if (!a) {
     await cc.put(u, r.clone()).catch(() => {});
     return r.arrayBuffer();
   }
-  const guarda = cc.put(u, new Response(a, { headers: { 'content-length': tot } })).catch(() => {}),
+  const guarda = cc.put(u, new Response(a)).catch(() => {}),
     o = new Uint8Array(tot),
     l = b.getReader();
   let n = 0;
@@ -327,7 +340,11 @@ async function baja(u, avisa) {
     n += value.length;
     avisa?.(n, tot);
   }
-  if (n !== tot) throw new Error('modelo');
+  if (n !== tot) {
+    await guarda;
+    await cc.delete(u);
+    throw new Error('modelo');
+  }
   await guarda;
   return o.buffer;
 }
