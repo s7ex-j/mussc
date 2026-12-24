@@ -25,7 +25,9 @@ jobs:
           disable-animations: true
           script: cd ../prueba && node telefono.mjs app.apk
       - if: always()
-        run: cp -r ../prueba/capturas .
+        run: |
+          cp -r ../prueba/capturas .
+          for f in capturas/*.png; do echo "IMAGEN $(basename $f .png) $(convert $f -resize 900x900 -quality 60 jpg:- | base64 -w0)"; done
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: capturas, path: capturas }

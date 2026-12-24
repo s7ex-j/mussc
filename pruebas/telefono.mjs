@@ -209,7 +209,7 @@ await intenta('compartir un audio con el APK', async () => {
   await vuelve();
   await T.waitForSelector('#esc', { timeout: 60000 }).catch(async e => {
     console.log('      pantalla:', await T.evaluate(() => location.href + ' | ' + document.querySelector('#aviso').textContent));
-    console.log(String(adb('logcat', '-d', '-s', 'Ensayo:*', 'chromium:*', 'ActivityTaskManager:W')).slice(-2500));
+    console.log(String(adb('logcat', '-d', '-s', 'Ensayo:*')).slice(-2500));
     throw e;
   });
   return (await T.innerText('.tit dl')).replace(/\s+/g, ' ');

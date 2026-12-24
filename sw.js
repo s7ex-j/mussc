@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v5';
+const V = 'sala-v6';
 const BASE = [
   './',
   'css/app.css',
@@ -47,7 +47,9 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
-  if (e.request.method !== 'GET' || u.pathname.includes('/_compartido/')) return;
+  // El APK entrega el audio compartido a los pedidos que hace este archivo, no a los que deja pasar
+  if (u.pathname.includes('/_compartido/')) return e.respondWith(fetch(e.request));
+  if (e.request.method !== 'GET') return;
   // Primero la red, para tener siempre la última versión; si no hay, lo guardado
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' })
