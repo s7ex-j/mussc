@@ -137,7 +137,7 @@ const abre = async () => {
   return p;
 };
 const A = await abre();
-await A.goto(WEB);
+await A.goto(WEB + 'app.html');
 await A.click('.intro [data-a=nuevoG]');
 await A.fill('#gN', 'Grupo de prueba');
 await A.click('#fGr button.f');

@@ -1263,13 +1263,13 @@
         v = fresco(),
         e = ps[0];
       if (!g)
-        return `${trab()}<div class="intro"><div><h1>Que nadie se pierda en la canción</h1><p>Sube una canción, saca sus acordes y su letra, y ensáyala con tu grupo: todos en la misma línea, cada quien en su instrumento.</p>${S.listo ? `<div class="fila"><button class="f" data-a="nuevoG">${ic('users')}Crear mi grupo</button><button data-a="codigo">${ic('log-in')}Tengo un enlace</button><button data-a="anadir">${ic('plus')}Añadir canción</button></div><p><a href="#c-ejemplo">Abrir la canción de muestra</a></p>` : '<p class="sua">Cargando tu grupo…</p>'}</div><div class="papel demo" aria-hidden="true"><h2>${esc(EJ.titulo)}</h2>${hoja({ ...EJ, ls: EJ.ls.slice(1, 7) })}</div></div>`;
+        return `${trab()}<div class="intro"><div><h1>Que nadie se pierda en la canción</h1><p>Sube una canción, saca sus acordes y su letra, y ensáyala con tu grupo: todos en la misma línea, cada quien en su instrumento.</p>${S.listo ? `<div class="fila">${INSTALA}<button class="f" data-a="nuevoG">${ic('users')}Crear mi grupo</button><button data-a="codigo">${ic('log-in')}Tengo un enlace</button><button data-a="anadir">${ic('plus')}Añadir canción</button></div><p><a href="#c-ejemplo">Abrir la canción de muestra</a></p>` : '<p class="sua">Cargando tu grupo…</p>'}</div><div class="papel demo" aria-hidden="true"><h2>${esc(EJ.titulo)}</h2>${hoja({ ...EJ, ls: EJ.ls.slice(1, 7) })}</div></div>`;
       const dia = (x, s = '') =>
           `<div class="dia ${s}">${esc(fechaD(x, { month: 'short' }).replace('.', ''))}<b>${esc(fechaD(x, { day: 'numeric' }))}</b>${esc(fechaD(x, { weekday: 'short' }).replace('.', ''))}</div>`,
         set = x => (x.canciones || []).map(cancion).filter(Boolean);
       const dur = l => l.reduce((q, c) => q + (finC(c) > 8 ? finC(c) : 0), 0),
         l0 = e ? set(e) : delG();
-      return `${trab()}<header class="gcab">${foto(g, 'gfoto')}<div class="cr"><h1>${esc(g.nombre)}</h1>${g.espera ? '<p>Falta recibir el repertorio. Pide a alguien del grupo que abra la app, de preferencia en el mismo wifi. Se completa solo.</p>' : g.desc ? `<p class="sua">${esc(g.desc)}</p>` : ''}${pil(g)}</div><div class="fila"><button data-a="invitar">${ic('user-plus')}Invitar</button>${w ? `<button data-a="edG">${ic('pencil')}Personalizar</button>` : ''}${bi('ellipsis', 'Más opciones del grupo', 'data-a="masG"')}</div></header>
+      return `${trab()}<header class="gcab">${foto(g, 'gfoto')}<div class="cr"><h1>${esc(g.nombre)}</h1>${g.espera ? '<p>Falta recibir el repertorio. Pide a alguien del grupo que abra la app, de preferencia en el mismo wifi. Se completa solo.</p>' : g.desc ? `<p class="sua">${esc(g.desc)}</p>` : ''}${pil(g)}</div><div class="fila">${INSTALA}<button data-a="invitar">${ic('user-plus')}Invitar</button>${w ? `<button data-a="edG">${ic('pencil')}Personalizar</button>` : ''}${bi('ellipsis', 'Más opciones del grupo', 'data-a="masG"')}</div></header>
     <div class="dos"><section class="papel lista">${e ? `<div class="cita">${dia(e)}<div class="cr"><h2>${esc(e.tipo || 'Ensayo')}${e.lugar ? ' en ' + esc(e.lugar) : ''}</h2><p>${esc(cuanto(e))}${e.hora ? ', a las ' + esc(e.hora) : ''}${dur(l0) ? `. ${l0.length} ${l0.length === 1 ? 'canción' : 'canciones'}, ${Math.round(dur(l0) / 60)} minutos de música` : ''}</p></div>${bi('ellipsis', 'Opciones de esta fecha', `data-a="menuF" data-id="${esc(e.id)}"`)}</div>${e.nota ? `<p class="aviso1">${esc(e.nota)}</p>` : ''}${tabla(l0, true)}<div class="fila">${v && v.dev === D.dev && guia ? `<button data-a="fin">${ic('x')}Terminar en vivo</button>` : w ? `<button class="f" data-a="empezar" data-id="${esc(e.id)}">${ic('radio')}Empezar ensayo en vivo</button>` : ''}<button data-a="calentar" data-id="${esc(e.id)}">${ic('mic-vocal')}Calentar la voz</button></div>` : `<h2>No hay ensayo agendado</h2><p>${w ? 'Elige el día y las canciones, para que todos lleguen sabiendo qué toca.' : 'Cuando agenden uno, lo verás aquí con sus canciones.'}</p>${w ? `<div class="fila" style="margin:14px 0 4px"><button class="f" data-a="edEns">${ic('calendar-plus')}Agendar ensayo</button></div>` : ''}${l0.length ? `<h3 style="margin-top:22px">Repertorio</h3>${tabla(l0)}` : ''}`}</section>
     <aside>${
       ps.length
@@ -1551,6 +1551,11 @@
     history.replaceState(null, '', '#inicio');
     ruteo();
   }
+  // En el navegador de un Android conviene la app: hace todo el análisis
+  const INSTALA =
+    !window.Equipo && /Android/i.test(navigator.userAgent)
+      ? `<a class="bt" href="./#instalar">${ic('download')}Instalar la app</a>`
+      : '';
   function ruteo() {
     const h = location.hash.slice(1) || 'inicio';
     corr = false;
@@ -2874,7 +2879,7 @@
     },
     invitar: () => {
       const g = G(),
-        u = location.origin + location.pathname + '#g=',
+        u = new URL('./', location).href + '#g=',
         k = D.clave(g.id),
         f = (t, d, v, n) =>
           `<div><h3>${t}</h3><p class="sua">${d}</p><div class="enl" style="margin-top:8px"><input id="en${n}" readonly value="${esc(v)}" aria-label="${t}"><button type="button" class="f" data-a="comparte" data-v="${esc(v)}">${ic('share-2')}Enviar</button></div></div>`;

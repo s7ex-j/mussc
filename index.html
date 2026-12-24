@@ -2,27 +2,145 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>
+// La app vive en app.html. Los enlaces de grupo, lo compartido, el APK y la app instalada pasan directo a ella.
+if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.hash) || matchMedia('(display-mode: standalone)').matches)
+  location.replace('app.html' + location.search + location.hash);
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sala de ensayo</title>
-<meta name="description" content="Saca los acordes y la letra de una canción, cámbiala de tono y ensáyala con tu grupo: cada músico la ve en su instrumento, al mismo tiempo.">
-<meta name="theme-color" content="#1d1f23">
-<meta property="og:title" content="Sala de ensayo"><meta property="og:description" content="Acordes, letra y atril en vivo para grupos musicales."><meta property="og:image" content="https://s7ex-j.github.io/sala-de-ensayo/img/icono-512.png">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="img/icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/icono-192.png">
+<title>Sala de ensayo: app para ensayar con tu grupo</title>
+<meta name="description" content="Sube una canción y recibe la letra con sus acordes, los compases y la partitura de cada instrumento. App gratis para Android.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="Sala de ensayo"><meta property="og:description" content="Sube la canción y ponte a ensayar: letra, acordes y partitura de cada instrumento."><meta property="og:type" content="website"><meta property="og:url" content="https://s7ex-j.github.io/sala-de-ensayo/"><meta property="og:image" content="https://s7ex-j.github.io/sala-de-ensayo/img/web/portada.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/icono-192.png">
 <link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/web.css">
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" hidden><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 20h.01" /> <path d="M2 8.82a15 15 0 0 1 20 0" /> <path d="M5 12.859a10 10 0 0 1 14 0" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /></symbol><symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></symbol><symbol id="i-mic-vocal" viewBox="0 0 24 24"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12" /> <path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2s-2.775-3.369-1.5-4.5" /> <circle cx="16" cy="7" r="5" /></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z" /> <path d="M3 20V4" /></symbol><symbol id="i-skip-forward" viewBox="0 0 24 24"><path d="M21 4v16" /> <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" /></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4" /> <path d="M3 11v-1a4 4 0 0 1 4-4h14" /> <path d="m7 22-4-4 4-4" /> <path d="M21 13v1a4 4 0 0 1-4 4H3" /></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="i-share-2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" /> <circle cx="6" cy="12" r="3" /> <circle cx="18" cy="19" r="3" /> <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" /> <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" /></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol><symbol id="i-calendar-plus" viewBox="0 0 24 24"><path d="M16 18h6" /> <path d="M16 2v3" /> <path d="M19 15v6" /> <path d="M21 11.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.3" /> <path d="M3 9h18" /> <path d="M8 2v3" /></symbol><symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /> <path d="M8 13h.01" /> <path d="M12 13h.01" /> <path d="M16 13h.01" /> <path d="M8 17h.01" /> <path d="M12 17h.01" /> <path d="M16 17h.01" /></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" /> <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" /> <path d="m9 15 6-6" /></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol><symbol id="i-file-music" viewBox="0 0 24 24"><path d="M11.65 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v10.35" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 20v-7l3 1.474" /> <circle cx="6" cy="20" r="2" /></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></symbol><symbol id="i-youtube" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /></symbol><symbol id="i-guitar" viewBox="0 0 24 24"><path d="m11.9 12.1 4.514-4.514" /> <path d="M20.1 2.3a1 1 0 0 0-1.4 0l-1.114 1.114A2 2 0 0 0 17 4.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 17.828 7h1.344a2 2 0 0 0 1.414-.586L21.7 5.3a1 1 0 0 0 0-1.4z" /> <path d="m6 16 2 2" /> <path d="M8.23 9.85A3 3 0 0 1 11 8a5 5 0 0 1 5 5 3 3 0 0 1-1.85 2.77l-.92.38A2 2 0 0 0 12 18a4 4 0 0 1-4 4 6 6 0 0 1-6-6 4 4 0 0 1 4-4 2 2 0 0 0 1.85-1.23z" /></symbol><symbol id="i-piano" viewBox="0 0 24 24"><path d="M10 13v4" /> <path d="M14 13v4" /> <path d="M18 13v4" /> <path d="M2 13h20" /> <path d="M22 11.5A3.5 3.5 0 0 0 18.5 8a3.52 3.52 0 0 1-3.173-2A7 7 0 0 0 2 9v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2z" /> <path d="M6 13v4" /></symbol><symbol id="i-list-music" viewBox="0 0 24 24"><path d="M16 5H3" /> <path d="M11 12H3" /> <path d="M11 19H3" /> <path d="M21 16V5" /> <circle cx="18" cy="16" r="3" /></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol><symbol id="i-radio" viewBox="0 0 24 24"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" /> <path d="M19.075 4.933a10 10 0 0 1 0 14.134" /> <path d="M4.925 19.067a10 10 0 0 1 0-14.134" /> <path d="M7.753 16.239a6 6 0 0 1 0-8.478" /> <circle cx="12" cy="12" r="2" /></symbol><symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /> <path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol><symbol id="i-settings-2" viewBox="0 0 24 24"><path d="M14 17H5" /> <path d="M19 7h-9" /> <circle cx="17" cy="17" r="3" /> <circle cx="7" cy="7" r="3" /></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></symbol><symbol id="i-volume-2" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" /></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol><symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" /></symbol><symbol id="i-wand-sparkles" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" /> <path d="m14 7 3 3" /> <path d="M5 6v4" /> <path d="M19 14v4" /> <path d="M10 2v2" /> <path d="M7 8H3" /> <path d="M21 16h-4" /> <path d="M11 3H9" /></symbol><symbol id="i-captions" viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="2" ry="2" /> <path d="M7 15h4m4 0h2M7 11h2m4 0h4" /></symbol><symbol id="i-arrow-down-up" viewBox="0 0 24 24"><path d="m3 16 4 4 4-4" /> <path d="M7 20V4" /> <path d="m21 8-4-4-4 4" /> <path d="M17 4v16" /></symbol><symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol><symbol id="i-a-large-small" viewBox="0 0 24 24"><path d="m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16" /> <path d="M15.697 14h5.606" /> <path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16" /> <path d="M3.304 13h6.392" /></symbol><symbol id="i-keyboard-music" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2" /> <path d="M6 8h4" /> <path d="M14 8h.01" /> <path d="M18 8h.01" /> <path d="M2 12h20" /> <path d="M6 12v4" /> <path d="M10 12v4" /> <path d="M14 12v4" /> <path d="M18 12v4" /></symbol><symbol id="i-log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" /> <path d="M15 12H3" /> <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></symbol><symbol id="i-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /></symbol><symbol id="i-git-compare" viewBox="0 0 24 24"><path d="M22 17h-3" /> <path d="M22 7h-5" /> <path d="M5 17H2" /> <path d="M7 7H2" /> <rect x="5" y="14" width="14" height="6" rx="2" /> <rect x="7" y="4" width="10" height="6" rx="2" /></symbol><symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <line x1="19" x2="19" y1="8" y2="14" /> <line x1="22" x2="16" y1="11" y2="11" /></symbol><symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></symbol></svg>
-<div id="app">
-<aside id="lado"><a id="marca" href="#inicio"></a><nav aria-label="Secciones"><a href="#inicio"><svg class="ic" aria-hidden="true"><use href="#i-house"/></svg><span>Inicio</span></a><a href="#canciones"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg><span>Canciones</span></a><a href="#voz"><svg class="ic" aria-hidden="true"><use href="#i-mic-vocal"/></svg><span>Voz</span></a></nav><button class="f" data-a="anadir"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>Añadir canción</span></button><div class="pie" id="pie"></div></aside>
-<div id="cen"><div id="vivo" hidden></div><div id="video" hidden></div><main id="vista"><p>Abriendo…</p></main></div>
-</div>
-<nav id="tabs" aria-label="Secciones"><a href="#inicio"><svg class="ic" aria-hidden="true"><use href="#i-house"/></svg>Inicio</a><a href="#canciones"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>Canciones</a><button data-a="anadir"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Añadir</button><a href="#voz"><svg class="ic" aria-hidden="true"><use href="#i-mic-vocal"/></svg>Voz</a></nav>
-<div id="dock" hidden></div><div id="graba" hidden></div>
-<section id="atril" hidden aria-label="Atril"></section><section id="practica" hidden aria-label="Práctica"></section>
-<dialog id="dlg"></dialog><div id="aviso" role="status" hidden></div>
-<input type="file" id="fAudio" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.ogg,.flac" hidden><input type="file" id="fFoto" accept="image/*" hidden><input type="file" id="fPar" accept=".mid,.midi,.musicxml,.xml,.mxl" hidden><input type="file" id="fHoja" accept=".docx,.txt,.pro,.cho" hidden>
-<script src="vendor/conexion.js"></script>
-<script src="js/musica.js"></script><script src="js/arma.js"></script><script src="js/datos.js"></script><script src="js/audio.js"></script><script src="js/video.js"></script><script src="js/arreglo.js"></script><script src="js/partitura.js"></script><script src="js/pistas.js"></script><script src="js/nube.js"></script><script src="js/practica.js"></script><script src="js/app.js"></script>
+<header class="ancho cab">
+  <a class="marca" href="./"><img src="img/icono.svg" alt="" width="36" height="36">Sala de ensayo</a>
+  <nav aria-label="Secciones"><a href="#como">Cómo funciona</a><a href="#instalar">Instalar</a><a href="app.html">Abrir en el navegador</a></nav>
+</header>
+
+<main>
+<section class="ancho portada">
+  <h1 aria-label="Sube la canción y ponte a ensayar"><span class="ver" aria-hidden="true"><span data-c="4m">Sube</span> <span data-c="0">la canción</span></span><span class="ver" aria-hidden="true"><span data-c="7">y ponte</span> <span data-c="2">a ensayar</span></span></h1>
+  <div class="bajo">
+    <div class="dice">
+      <p class="entra">La app escucha la grabación y te da la letra con sus acordes, los compases y la partitura de cada instrumento. Tu grupo la recibe con un enlace.</p>
+      <div class="fila"><a class="bt" data-apk href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest/download/sala-de-ensayo.apk">Instalar en Android</a><a class="bt claro" href="app.html">Abrir en el navegador</a></div>
+      <p class="menor">Gratis y sin cuenta. Android 8 o superior<span id="ver"></span>.</p>
+    </div>
+    <div class="tono" role="group" aria-label="Cambia el tono del titular"><button type="button" data-t="-1" aria-label="Bajar medio tono">−</button><span>Tono <b id="to" aria-live="polite">Em</b></span><button type="button" data-t="1" aria-label="Subir medio tono">+</button></div>
+  </div>
+</section>
+
+<section class="mesa">
+  <figure class="ancho"><div class="tel"><img src="img/web/atril.webp" width="1688" height="780" alt="El atril: la letra grande con los acordes encima y, al lado, cómo se pone el acorde en la guitarra" fetchpriority="high"></div>
+  <figcaption>El atril, con el teléfono de costado. Lo que suena va resaltado y al lado ves cómo se toca.</figcaption></figure>
+</section>
+
+<section class="ancho" id="como">
+  <h2>De la grabación al ensayo</h2>
+  <ol class="pasos">
+    <li><h3>Sube la canción</h3><p>Elige un audio del teléfono o compártelo desde otra app. No hace falta escribir nada.</p></li>
+    <li><h3>La app la escucha</h3><p>Saca el tono, el pulso, los compases, los acordes y la letra. Tú corriges lo que haga falta.</p></li>
+    <li><h3>Pásasela al grupo</h3><p>Envía un enlace. Todos ven la misma canción, cada uno en su instrumento, y avanzan juntos.</p></li>
+  </ol>
+</section>
+
+<section class="oscura" id="toca">
+  <div class="ancho">
+    <h2>¿Qué tocas?</h2>
+    <p class="entra">La misma melodía, escrita para tus manos.</p>
+    <div class="ins" role="group" aria-label="Instrumento"><button type="button" data-i="guitarra" aria-pressed="false">Guitarra</button><button type="button" data-i="quena" aria-pressed="true">Quena</button><button type="button" data-i="zampona" aria-pressed="false">Zampoña</button><button type="button" data-i="piano" aria-pressed="false">Piano</button></div>
+    <figure><div class="tel"><img id="foto" src="img/web/melodia-quena.webp" width="1688" height="780" loading="lazy" alt="La melodía con los agujeros de la quena que se tapan en cada nota"></div><figcaption id="pie">Los agujeros que se tapan en cada nota.</figcaption></figure>
+    <p class="menor">También charango, bajo, voz, saxo, trompeta y flauta.</p>
+  </div>
+</section>
+
+<section class="ancho muestras">
+  <article><div><h2>Practica por compases</h2><p>Mira el acorde de ahora, el que sigue y en qué pulso cambia. Baja la velocidad, repite una parte o deja que la app te espere mientras tocas.</p></div><div class="tel"><img src="img/web/practica.webp" width="1688" height="780" loading="lazy" alt="Práctica con los compases, los acordes y la letra debajo"></div></article>
+  <article><div><h2>Lee tu partitura</h2><p>Guitarra, charango y bajo llevan tablatura; la zampoña, sus tubos; el piano, dos manos. También puedes subir una partitura en MusicXML o MIDI.</p></div><div class="tel"><img src="img/web/partitura-guitarra.webp" width="1688" height="780" loading="lazy" alt="Partitura de guitarra con tablatura y cursor"></div></article>
+  <article><div><h2>Quita un instrumento y tócalo tú</h2><p>Separa voz, guitarra, bajo, batería y piano, cada uno con su volumen.</p></div><div class="tel"><img src="img/web/mezclador.webp" width="1688" height="780" loading="lazy" alt="Volumen de cada pista: batería, bajo, otros, voz y guitarra"></div></article>
+  <article><div><h2>El grupo, ordenado</h2><p>Repertorio, próximos ensayos y quién toca qué. Los teléfonos se conectan directo entre ellos: no hay servidor que guarde tus canciones.</p></div><div class="tel"><img src="img/web/inicio.webp" width="1688" height="780" loading="lazy" alt="Inicio de un grupo con su próximo ensayo y sus integrantes"></div></article>
+</section>
+
+<section class="instala" id="instalar">
+  <div class="ancho">
+    <div>
+      <h2>Instala la app</h2>
+      <ol class="pasos uno">
+        <li><h3>Descarga el archivo</h3><p>Pesa unos 20 MB.</p></li>
+        <li><h3>Ábrelo y da permiso</h3><p>No está en Play Store, así que Android te pedirá permitir que el navegador instale apps. Es normal la primera vez.</p></li>
+        <li><h3>Toca Instalar</h3><p>Las mejoras llegan casi siempre solas al abrirla con internet.</p></li>
+      </ol>
+      <div class="fila"><a class="bt negro" href="https://github.com/s7ex-j/sala-de-ensayo/releases/latest/download/sala-de-ensayo.apk">Descargar APK</a><a class="lin" href="https://github.com/s7ex-j/sala-de-ensayo/releases">Ver versiones</a></div>
+      <p class="menor">Para sacar la letra, la app descarga unos 700 MB una sola vez y conviene un teléfono con 4 GB de memoria o más. Basta con que lo haga una persona del grupo.</p>
+    </div>
+    <figure class="qr"><img src="img/web/qr.svg" width="220" height="220" alt="Código QR que abre esta página"><figcaption>¿Estás en la computadora? Escanéalo con tu Android.</figcaption></figure>
+  </div>
+</section>
+
+<section class="ancho">
+  <h2>¿App o navegador?</h2>
+  <p class="entra">En Android, la app. En iPhone o computadora, el navegador: es el mismo grupo y las mismas canciones.</p>
+  <div class="tabla"><table>
+    <thead><tr><td></td><th scope="col">App de Android</th><th scope="col">PC</th><th scope="col">iPhone</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Hojas, tono y ensayo en vivo</th><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+      <tr><th scope="row">Sacar acordes y compases</th><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+      <tr><th scope="row">Sacar la letra y separar instrumentos</th><td>Sí</td><td>Sí</td><td>La recibe de otro</td></tr>
+      <tr><th scope="row">Recibir audios con «Compartir»</th><td>Sí</td><td>No</td><td>No</td></tr>
+      <tr><th scope="row">Imprimir la partitura</th><td>No</td><td>Sí</td><td>Sí</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="ancho">
+  <h2>Antes de que ensayes con ella</h2>
+  <p class="entra">Lo que saca es un buen borrador, no la última palabra. Acierta más con grabaciones claras; con mucha percusión o voces encima, revisa la letra y los acordes antes de pasarlos al grupo.</p>
+</section>
+</main>
+
+<footer class="ancho"><p>Las capturas muestran una canción de ejemplo.</p><nav aria-label="Más"><a href="app.html">Abrir en el navegador</a><a href="https://github.com/s7ex-j/sala-de-ensayo">Código y créditos</a></nav></footer>
+
+<script>
+const $ = s => document.querySelector(s),
+  N = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+// Titular con acordes: suben y bajan como en la app
+let tono = 0;
+const pinta = () => {
+  for (const e of document.querySelectorAll('[data-c]')) e.dataset.v = N[(parseInt(e.dataset.c) + tono + 120) % 12] + e.dataset.c.replace(/\d/g, '');
+  $('#to').textContent = N[(4 + tono + 120) % 12] + 'm';
+};
+pinta();
+for (const b of document.querySelectorAll('[data-t]')) b.onclick = () => ((tono += +b.dataset.t), pinta());
+
+const PIE = {
+  guitarra: ['Cuerda y traste de cada nota.', 'La melodía con la cuerda y el traste de cada nota en la guitarra'],
+  quena: ['Los agujeros que se tapan en cada nota.', 'La melodía con los agujeros de la quena que se tapan en cada nota'],
+  zampona: ['Qué tubo soplar, en el arca o en la ira.', 'La melodía con los tubos de arca e ira de la zampoña'],
+  piano: ['La tecla de cada nota.', 'La melodía sobre el teclado del piano'],
+};
+for (const b of document.querySelectorAll('[data-i]'))
+  b.onclick = () => {
+    for (const x of document.querySelectorAll('[data-i]')) x.setAttribute('aria-pressed', x === b);
+    const k = b.dataset.i;
+    $('#foto').src = `img/web/melodia-${k}.webp`;
+    $('#foto').alt = PIE[k][1];
+    $('#pie').textContent = PIE[k][0];
+  };
+
+// Fuera de Android el botón lleva a las instrucciones y al código QR
+if (!/Android/i.test(navigator.userAgent)) $('[data-apk]').href = '#instalar';
+if (/iPhone|iPad/.test(navigator.userAgent)) for (const b of document.querySelectorAll('.portada .bt')) b.classList.toggle('claro');
+fetch('https://api.github.com/repos/s7ex-j/sala-de-ensayo/releases/latest')
+  .then(r => (r.ok ? r.json() : null))
+  .then(r => {
+    if (/^v[\d.]+$/.test(r?.tag_name)) $('#ver').textContent = `, versión ${r.tag_name.slice(1)}`;
+  })
+  .catch(() => {});
+</script>
 </body>
 </html>

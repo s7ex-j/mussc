@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test 'pruebas/*.test.js'
-      - run: mkdir _site && cp -r index.html manifest.webmanifest sw.js css js fonts vendor img modelos _site/
+      - run: mkdir _site && cp -r index.html app.html manifest.webmanifest sw.js css js fonts vendor img modelos _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

@@ -1,7 +1,8 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v15';
+const V = 'sala-v16';
 const BASE = [
   './',
+  'app.html',
   'css/app.css',
   'fonts/gabarito.woff2',
   'fonts/figtree.woff2',
@@ -66,7 +67,7 @@ self.addEventListener('fetch', e => {
           new Response(JSON.stringify({ title: f.get('title'), text: f.get('text'), url: f.get('url'), nombre: a?.name })),
         );
         if (a?.size) await c.put('archivo', new Response(a));
-        return Response.redirect('./#compartido', 303);
+        return Response.redirect('./app.html#compartido', 303);
       })(),
     );
     return;

@@ -4,7 +4,7 @@
   "short_name": "Ensayo",
   "description": "Acordes, letra y atril en vivo para grupos musicales",
   "lang": "es",
-  "start_url": "./#inicio",
+  "start_url": "./app.html#inicio",
   "scope": "./",
   "display": "standalone",
   "background_color": "#1d1f23",

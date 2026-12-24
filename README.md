@@ -2,7 +2,7 @@
 
 Web y app para grupos musicales. De una canción saca los acordes, el pulso, el tono y la letra; cada músico la ve en su instrumento, y todos avanzan en la misma línea al mismo tiempo.
 
-**Abrir:** https://s7ex-j.github.io/sala-de-ensayo/ · **Android:** [descargar el APK](https://github.com/s7ex-j/sala-de-ensayo/releases/latest)
+**Página:** https://s7ex-j.github.io/sala-de-ensayo/ · **Android:** [descargar el APK](https://github.com/s7ex-j/sala-de-ensayo/releases/latest) · **Navegador:** [abrir la app](https://s7ex-j.github.io/sala-de-ensayo/app.html)
 
 ## Qué hace
 
@@ -26,6 +26,7 @@ HTML, CSS y JavaScript sin paso de compilación.
 
 | Archivo | Contenido |
 | --- | --- |
+| `index.html`, `app.html` | Página de presentación y la app |
 | `js/motor.js` | Detección de pulso (flujo espectral y programación dinámica), croma con separación armónica, acordes por Viterbi, melodía (YIN y Viterbi), encaje de hojas y cambio de tono por WSOLA |
 | `js/musica.js` | Teoría: tonos, capo, digitaciones, lectura y escritura de hojas |
 | `js/oido.js` | Compases, separación de voz y transcripción en el navegador, con ONNX Runtime |
