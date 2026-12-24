@@ -552,6 +552,8 @@
     if (cb) cb.style.width = Math.min(100, (100 * (p - x.t)) / Math.max(0.1, x.z - x.t)) + '%';
   }
   // Acompaña con el desplazamiento mientras suena, salvo que la persona esté moviendo la página
+  // Al pasar de un menú a otro diálogo llega tarde el cierre del primero: no debe contar como respuesta del segundo
+  dlg.addEventListener('close', e => dlg.open && e.stopImmediatePropagation(), true);
   let mano = 0;
   for (const ev of ['wheel', 'touchmove']) addEventListener(ev, () => (mano = Date.now()), { passive: true });
   function sigue(m) {
@@ -866,7 +868,8 @@
       const ah = $('#ahora');
       if (ah)
         ah.innerHTML =
-          (ch ? tarjA(c, ch, 'ch') : prox ? tarjA(c, prox, 'ch esp') : '') + (prox ? `<div class="psg"><small>Sigue</small>${tarjA(c, prox, 'mi')}</div>` : '');
+          (ch ? tarjA(c, ch, 'ch') : prox ? tarjA(c, prox, 'ch esp') : '') +
+          (prox ? `<div class="psg"><small>Sigue</small>${tarjA(c, prox, 'mi')}</div>` : '');
       if (ch && R.toca && !R.audio && !R.yt && !R.sig && k !== R.j) A.acorde(M.mover(M.leer(ch.x.c), c.semis || 0));
       R.j = k;
     }
@@ -1492,7 +1495,7 @@
       pc = !/Android|iPhone|iPad/i.test(navigator.userAgent),
       op = (v, t, d) =>
         `<label class="fila" style="flex-wrap:nowrap;padding:8px 0"><input type="radio" name="md" value="${v}" style="width:22px;min-height:22px;flex:none;accent-color:var(--gc)" ${(v === 'small') === pc ? 'checked' : ''}><span>${t}<small style="display:block">${d}</small></span></label>`;
-    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Detectar la letra</h2><p>Se hace en este equipo: tu canción no sale de aquí. La primera vez descarga el modelo, así que mejor con wifi.</p><div>${op('small', 'Más precisa', 'Descarga unos 250 MB. Recomendada en computadora.')}${op('base', 'Más ligera', 'Descarga unos 80 MB. Recomendada en celular.')}</div>${c.ls.some(l => l.x && !M.soloAcordes(l)) ? '<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">Esta canción ya tiene letra</legend><label class="fila" style="padding:8px 0"><input type="radio" name="uso" value="hoja" checked style="width:22px;min-height:22px"><span>Conservarla y usar la voz para corregir tiempos y estrofas</span></label><label class="fila" style="padding:8px 0"><input type="radio" name="uso" value="nueva" style="width:22px;min-height:22px"><span>Reemplazarla por la que detecte</span></label></fieldset>' : ''}<div class="fila"><button class="f" value="si">Detectar</button><button value="no">Cancelar</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="pila"><h2>Detectar la letra</h2><p>Se hace en este equipo: tu canción no sale de aquí. La primera vez descarga el modelo, así que mejor con wifi.</p><div>${op('small', 'Más precisa', 'Descarga unos 250 MB. Recomendada en computadora.')}${op('base', 'Más ligera', 'Descarga unos 80 MB. Recomendada en celular.')}</div>${c.ls.some(l => l.x && !M.soloAcordes(l)) ? '<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">Esta canción ya tiene letra</legend><label class="fila" style="flex-wrap:nowrap;padding:8px 0"><input type="radio" name="uso" value="hoja" checked style="width:22px;min-height:22px"><span>Conservarla y usar la voz para corregir tiempos y estrofas</span></label><label class="fila" style="flex-wrap:nowrap;padding:8px 0"><input type="radio" name="uso" value="nueva" style="width:22px;min-height:22px"><span>Reemplazarla por la que detecte</span></label></fieldset>' : ''}<div class="fila"><button class="f" value="si">Detectar</button><button value="no">Cancelar</button></div></form>`;
     dlg.onclose = async () => {
       dlg.onclose = null;
       if (dlg.returnValue !== 'si') return;
@@ -1510,7 +1513,7 @@
             0,
           ),
         );
-        if (off)
+        if (off && !conHoja)
           pal.forEach(w => {
             w.timestamp = w.timestamp.map(t => t - off);
           });
@@ -2579,6 +2582,7 @@
       parar();
       unido = G().id;
       seguir();
+      if (cel.matches || matchMedia('(pointer: coarse)').matches) horizontal(true);
     },
     empezar: e => {
       const l = (S.ensayos[e.dataset.id].canciones || []).filter(cancion);

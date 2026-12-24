@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v6';
+const V = 'sala-v7';
 const BASE = [
   './',
   'css/app.css',
