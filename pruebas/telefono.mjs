@@ -23,6 +23,19 @@ const intenta = async (que, f) => {
   }
 };
 
+const registro = () => {
+  try {
+    writeFileSync('capturas/registro.txt', adb('logcat', '-d'));
+    console.log(String(adb('logcat', '-d', '-b', 'crash')).slice(-3000));
+    console.log(String(adb('shell', `logcat -d | grep -E 'pe.s7ex.ensayo|lowmemorykiller|WebViewUpdate' | tail -25`)));
+  } catch {}
+};
+process.on('uncaughtException', e => {
+  console.log('FALLA', e.message);
+  registro();
+  process.exit(1);
+});
+
 // Canción inventada: Em C G D, 100 pulsos por minuto, bajo y percusión en cada pulso
 function wav() {
   const sr = 22050,
@@ -224,4 +237,5 @@ await intenta('abre sin internet lo ya guardado', async () => {
 foto('7-telefono-sin-internet');
 
 console.log(fallas.length ? `\n${fallas.length} fallas` : '\nTodo bien');
+if (fallas.length) registro();
 process.exit(fallas.length ? 1 : 0);
