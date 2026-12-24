@@ -453,7 +453,8 @@
         z = o.t[sg] ?? Infinity;
       let cel = '';
       for (let q = b; q < sg; q++) {
-        const e = o.en[q];
+        // un acorde escrito otra vez al empezar un verso no es un cambio
+        const e = o.en[q]?.x.c === act?.x.c && !o.en[q]?.x.d ? null : o.en[q];
         if (e) act = e;
         cel +=
           q >= 0 && q < o.t.length

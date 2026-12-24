@@ -2153,3 +2153,8 @@ button.lin {
   font-weight: 500;
   text-align: left;
 }
+
+.papel .cel:hover {
+  background: color-mix(in srgb, var(--mk) 40%, var(--papel));
+  color: var(--pt);
+}

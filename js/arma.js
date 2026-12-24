@@ -556,7 +556,16 @@ const Arma = (() => {
           du = Math.min((q ? q[1] : 1e9) - a, Math.max(z - a, 0.15 * lp));
         if (q && q[1] - s < 0.2 && s - a > 0.12) return q[0];
         const r = Math.min(1, Math.max(0, (s - a) / du));
-        return r < 0.3 || lp < 4 ? p : p + Math.min(lp - 1, Math.round(r * (lp - 1)));
+        if (r < 0.3 || lp < 4) return p;
+        // al comienzo de la sílaba más cercana: consonante (o grupo como «pr», «ch») seguida de vocal
+        const y = v.x.slice(p, p + lp).toLowerCase(),
+          m = r * (lp - 1),
+          sil = [...y.matchAll(/(?:[bcdfgpt][rl]|ch|ll|rr|qu|[^aeiouáéíóúü\s])(?=[aeiouáéíóúü])/g)]
+            .map(q => q.index)
+            .filter(q => q > 0);
+        return (
+          p + (sil.length ? sil.reduce((q, z) => (Math.abs(z - m) < Math.abs(q - m) ? z : q)) : Math.min(lp - 1, Math.round(m)))
+        );
       };
       let cs = en(v.t, fin);
       const u = act(v.t);
