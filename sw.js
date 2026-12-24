@@ -1,11 +1,11 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'sala-v1';
+const V = 'sala-v2';
 const BASE = [
   './',
   'css/app.css',
   'fonts/gabarito.woff2',
   'fonts/figtree.woff2',
-  'vendor/supabase.js',
+  'vendor/conexion.js',
   'vendor/osmd.js',
   'img/icono.svg',
   'img/icono-192.png',

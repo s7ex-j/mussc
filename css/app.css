@@ -1572,3 +1572,24 @@ dialog form {
     gap: 7px;
   }
 }
+.conx {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 6px 14px 6px 11px;
+  border-radius: 18px;
+  background: #1c0a12b3;
+  color: #fff1ea;
+  font-size: 15px;
+  font-weight: 600;
+}
+.conx .ic {
+  width: 18px;
+  height: 18px;
+  opacity: 0.6;
+}
+.conx.si .ic {
+  opacity: 1;
+  color: var(--g2);
+}

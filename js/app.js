@@ -535,7 +535,7 @@
     }).then(ok => {
       if (!ok && guia && !guia.mal) {
         guia.mal = 1;
-        aviso('Sin conexión con el grupo. Lo sigo intentando.');
+        aviso('No llego a los demás equipos. Lo sigo intentando.');
       } else if (ok && guia) guia.mal = 0;
     });
   }
@@ -672,7 +672,7 @@
       const dia = (x, s = '') =>
           `<div class="dia ${s}">${esc(fechaD(x, { month: 'short' }).replace('.', ''))}<b>${esc(fechaD(x, { day: 'numeric' }))}</b>${esc(fechaD(x, { weekday: 'short' }).replace('.', ''))}</div>`,
         set = x => (x.canciones || []).map(cancion).filter(Boolean);
-      return `${trab()}<section class="hero ${g.foto ? 'con' : ''}">${g.foto ? foto(g, '') : ''}<div><h1>${esc(g.nombre)}</h1>${g.desc ? `<p>${esc(g.desc)}</p>` : ''}<div class="fila"><button class="f" data-a="invitar">${ic('user-plus')}Invitar</button>${w ? `<button data-a="edG">${ic('pencil')}Personalizar</button>` : ''}${bi('ellipsis', 'Más opciones del grupo', 'data-a="masG"')}</div></div></section>
+      return `${trab()}<section class="hero ${g.foto ? 'con' : ''}">${g.foto ? foto(g, '') : ''}<div><h1>${esc(g.nombre)}</h1>${g.espera ? '<p>Falta recibir el repertorio. Pide a alguien del grupo que abra la app; de preferencia en el mismo wifi. Se completa solo.</p>' : g.desc ? `<p>${esc(g.desc)}</p>` : ''}${pil(g)}<div class="fila"><button class="f" data-a="invitar">${ic('user-plus')}Invitar</button>${w ? `<button data-a="edG">${ic('pencil')}Personalizar</button>` : ''}${bi('ellipsis', 'Más opciones del grupo', 'data-a="masG"')}</div></div></section>
     <div class="dos"><div><section class="pan">${
       e
         ? `<div class="cita">${dia(e)}<div class="cr"><h2>${esc(e.tipo || 'Ensayo')}${e.lugar ? ' en ' + esc(e.lugar) : ''}</h2><p class="sua">${esc(cuanto(e))}${e.hora ? ', a las ' + esc(e.hora) : ''}</p></div>${bi('ellipsis', 'Opciones de esta fecha', `data-a="menuF" data-id="${esc(e.id)}"`)}</div>${e.nota ? `<p style="margin-top:14px">${esc(e.nota)}</p>` : ''}<ol class="lis">${set(
@@ -909,18 +909,32 @@
     dock();
     R._r = true;
   }
+  // Cuántos equipos del grupo están conectados directo con este
+  const conTxt = g => {
+    const n = S.con[g.id] || 0;
+    return n
+      ? `${n} ${n === 1 ? 'equipo conectado' : 'equipos conectados'}`
+      : navigator.onLine === false
+        ? 'Sin internet: usas tu copia'
+        : 'Nadie más conectado ahora';
+  };
+  const conx = () =>
+    document.querySelectorAll('[data-con]').forEach(e => {
+      const g = G();
+      if (g) {
+        e.querySelector('span').textContent = conTxt(g);
+        e.classList.toggle('si', !!S.con[g.id]);
+      }
+    });
+  const pil = g => `<span class="conx ${S.con[g.id] ? 'si' : ''}" data-con>${ic('wifi')}<span>${conTxt(g)}</span></span>`;
   async function entra(cod) {
     aviso('Entrando al grupo…', 0);
     const id = await D.unirse(cod);
     if (id) {
       P.g = id;
       guardaP();
-      aviso(`Entraste a ${S.grupos[id].nombre}.`);
-    } else
-      aviso(
-        id === null ? 'Sin conexión. Revisa tu internet y abre el enlace otra vez.' : 'Ese enlace no corresponde a ningún grupo.',
-        6000,
-      );
+      aviso(S.grupos[id].espera ? 'Enlace guardado. Buscando a los demás equipos…' : `Entraste a ${S.grupos[id].nombre}.`);
+    } else aviso('Ese enlace está incompleto o no es de un grupo. Pide que te lo envíen otra vez.', 6000);
     history.replaceState(null, '', '#inicio');
     ruteo();
   }
@@ -972,7 +986,9 @@
   async function guarda(c, nota) {
     const ok = await D.guardar(c);
     if (!ok)
-      aviso(c.grupo ? 'No se guardó en el grupo. Revisa tu permiso o tu conexión.' : 'No se pudo guardar. Copia la hoja antes de cerrar.');
+      aviso(
+        c.grupo ? 'No se guardó en el grupo. Necesitas el enlace de administrador.' : 'No se pudo guardar. Copia la hoja antes de cerrar.',
+      );
     else if (nota) aviso(nota);
   }
   const anota = c => {
@@ -1735,7 +1751,7 @@
         f = (t, d, v, n) =>
           `<div><h3>${t}</h3><p class="sua">${d}</p><div class="enl" style="margin-top:8px"><input id="en${n}" readonly value="${esc(v)}" aria-label="${t}"><button type="button" class="f" data-a="comparte" data-v="${esc(v)}">${ic('share-2')}Enviar</button></div></div>`;
       dlg.onclose = null;
-      dlg.innerHTML = `<div class="fila"><h2 class="cr">Invitar a ${esc(g.nombre)}</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="pila" style="margin-top:16px">${f('Para los músicos', 'Ven las canciones, la agenda y el ensayo en vivo. No necesitan cuenta.', u + g.codigo, 1)}${k ? f('Para administradores', 'Pueden cambiar y borrar todo. Guárdalo también para abrir el grupo en tus otros equipos.', u + k, 2) : ''}</div>`;
+      dlg.innerHTML = `<div class="fila"><h2 class="cr">Invitar a ${esc(g.nombre)}</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="pila" style="margin-top:16px">${f('Para los músicos', 'Ven las canciones, la agenda y el ensayo en vivo. No necesitan cuenta. La primera vez, ten tú la app abierta para que reciban el repertorio.', u + D.codigo(g.id), 1)}${k ? f('Para administradores', 'Pueden cambiar y borrar todo. Guárdalo en un lugar seguro: no hay servidor que lo recupere.', u + k, 2) : ''}</div>`;
       dlg.showModal();
     },
     comparte: async e => {
@@ -2003,7 +2019,7 @@
     compartir: async () => {
       const c = actual();
       if (await D.compartir(c, G().id)) aviso('Ya está en el repertorio del grupo.');
-      else aviso('No se pudo pasar al grupo. Revisa tu conexión.');
+      else aviso('No se pudo pasar al grupo. Necesitas el enlace de administrador.');
       pinta();
     },
     borrar: async () => {
@@ -2210,7 +2226,7 @@
         ve('inicio');
         if (nuevo) X.invitar();
         else aviso('Grupo guardado');
-      } else aviso('No se pudo guardar el grupo. Revisa tu conexión.');
+      } else aviso('No se pudo guardar el grupo en este equipo. Revisa si tienes espacio.');
     }
     if (e.target.id === 'fEn') {
       e.preventDefault();
@@ -2450,6 +2466,7 @@
   ruteo();
   D.iniciar(
     col => {
+      if (col === 'con') return conx();
       if (col === 'vivo') {
         if (unido) return seguir();
         if (guia && fresco()?.dev !== D.dev) guia = null;

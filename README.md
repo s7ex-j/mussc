@@ -11,7 +11,7 @@ Web y app para grupos musicales. De una canción saca los acordes, el pulso, el 
 - **Hojas de Word.** Lee la letra con acordes encima y la encaja con la grabación, con repeticiones y cambios de tono.
 - **Tono y capo.** Sube o baja los acordes y el audio; sugiere el capo más fácil. Guitarra, charango, piano, bajo, voz, saxo, trompeta y flauta.
 - **Grupo.** Nombre, foto, integrantes, repertorio y agenda. Se entra con un enlace, sin crear cuenta.
-- **En vivo.** Uno guía y los demás siguen en su atril.
+- **En vivo.** Uno guía y los demás siguen en su atril, conectados directo entre ellos.
 - **Práctica.** Notas y acordes que caen y esperan; escucha por micrófono o teclado MIDI.
 - **Partituras.** Lee MusicXML y MIDI, y escribe los acordes de una canción en MusicXML.
 - **YouTube.** El video suena en su reproductor oficial y la app lo escucha por el micrófono.
@@ -27,11 +27,18 @@ HTML, CSS y JavaScript sin paso de compilación.
 | `js/musica.js` | Teoría: tonos, capo, digitaciones, lectura y escritura de hojas |
 | `js/letra.js` | Whisper con Transformers.js |
 | `js/partitura.js`, `js/practica.js` | MusicXML, MIDI y práctica |
-| `js/datos.js` | IndexedDB en el equipo y Supabase para los grupos |
-| `supabase/` | Esquema de la base de datos |
+| `js/datos.js` | IndexedDB en cada equipo, registros firmados y sincronización directa |
 | `android/` | App Android que abre la web y recibe «Compartir» |
 
-El audio nunca se sube: se analiza y se guarda en el equipo. Las tablas de Supabase están cerradas; solo se leen o escriben mediante funciones que piden el código del grupo.
+El audio nunca se sube: se analiza y se guarda en el equipo.
+
+### Sin servidor
+
+No hay base de datos. Cada integrante guarda una copia del grupo y los equipos se conectan directo entre ellos por WebRTC con [Trystero](https://github.com/dmotz/trystero). Repetidores públicos de Nostr solo sirven para que se encuentren, con el saludo cifrado. Cada cambio va firmado con la llave del grupo: el enlace de músico permite verificar y el de administrador, además, firmar. Quien tenga la versión más nueva se la pasa a los demás.
+
+- Hace falta internet para encontrarse; en el mismo wifi los datos van de equipo a equipo.
+- Los cambios llegan cuando coinciden dos equipos con la app abierta.
+- Si se pierden todas las copias, o el enlace de administrador, no hay de dónde recuperarlos.
 
 ## Desarrollo
 
@@ -46,4 +53,4 @@ node --test 'pruebas/*.test.js'
 - La letra cantada se transcribe con errores y conviene revisarla.
 - La partitura generada contiene acordes y bajo, no la melodía de la voz.
 
-Bibliotecas: Supabase JS (MIT), OpenSheetMusicDisplay (BSD-3), Transformers.js (Apache-2.0), Lucide (ISC). Tipografías Gabarito y Figtree (OFL).
+Bibliotecas: Trystero (MIT), OpenSheetMusicDisplay (BSD-3), Transformers.js (Apache-2.0), Lucide (ISC). Tipografías Gabarito y Figtree (OFL).

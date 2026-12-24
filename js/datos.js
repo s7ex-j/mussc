@@ -1,11 +1,9 @@
-// Datos: lo personal se queda en este equipo; lo del grupo vive en Supabase y se abre con un enlace.
+// Datos sin servidor. Todo vive en los equipos: lo personal en el tuyo y lo del grupo en el de cada integrante.
+// Los equipos se conectan directo entre ellos (WebRTC) y se pasan lo que a cada uno le falta.
 const D = (() => {
-  const URL_ = 'https://liurzhwbyvixidlnylom.supabase.co',
-    KEY = 'sb_publishable_Qow4SavTZjVchmbg8jWJdw_egR1z9Y_'; // clave pública: las tablas solo se tocan con el código del grupo
-  const S = { mias: {}, grupo: {}, ensayos: {}, grupos: {}, vivos: {}, rango: null, listo: false, red: true };
+  const S = { mias: {}, grupo: {}, ensayos: {}, grupos: {}, vivos: {}, con: {}, rango: null, listo: false };
   let cambio = () => {},
-    quien = () => {},
-    sb = null;
+    quien = () => {};
   const LS = {
     get(k, d) {
       try {
@@ -24,7 +22,10 @@ const D = (() => {
     },
   };
   const dev = Math.random().toString(36).slice(2, 10),
-    canal = {};
+    sala = {},
+    regs = {};
+
+  // ---- almacén del equipo
   const idb = (st, modo, fn) =>
     new Promise((ok, no) => {
       let a;
@@ -46,131 +47,204 @@ const D = (() => {
       };
     });
   const guarda = (k, v) =>
-      idb('datos', 'readwrite', s => s.put(v, k)).then(
-        () => true,
-        () => false,
-      ),
-    lee = k => idb('datos', 'readonly', s => s.get(k)).catch(() => null);
+    idb('datos', 'readwrite', s => s.put(v, k)).then(
+      () => true,
+      () => false,
+    );
+  const lee = k => idb('datos', 'readonly', s => s.get(k)).catch(() => null);
   const limpia = c => {
     const { id, grupo, g, _t, _ls, _al, ...r } = c;
     return JSON.parse(JSON.stringify(r));
   };
-  const rpc = async (f, a) => {
-    if (!sb) throw new Error('sin red');
-    const { data, error } = await sb.rpc(f, a);
-    if (error) throw error;
-    return data;
-  };
-  const lista = () => LS.get('grupos', []),
-    clave = g => lista().find(x => x.id === g)?.clave;
-  function pon(r, clv) {
-    const g = r.id;
-    S.grupos[g] = { ...r.datos, id: g, codigo: r.codigo, edita: !!clv };
-    for (const m of [S.grupo, S.ensayos]) for (const k in m) if (m[k].g === g) delete m[k];
-    for (const i of r.items)
-      if (i.tipo === 'cancion') S.grupo[i.id] = { ls: [], ...i.datos, id: i.id, grupo: true, g };
-      else S.ensayos[i.id] = { ...i.datos, id: i.id, g };
+
+  // ---- firmas: el enlace de músico trae la huella de la llave del grupo; el de administrador, la llave completa
+  const EC = { name: 'ECDSA', namedCurve: 'P-256' },
+    SHA = { name: 'ECDSA', hash: 'SHA-256' },
+    txt = new TextEncoder();
+  const b64 = b =>
+    btoa(String.fromCharCode(...new Uint8Array(b)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  const de64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const huella = async (x, y) => b64((await crypto.subtle.digest('SHA-256', txt.encode(x + '.' + y))).slice(0, 15));
+  const llave = {}; // por grupo: { pub, priv }
+  const jwk = (x, y, d) => ({ kty: 'EC', crv: 'P-256', x, y, ...(d && { d }), ext: true });
+  async function abreLlave(g) {
+    const e = lista().find(x => x.id === g);
+    if (!e || llave[g]?.pub) return llave[g];
+    if (!e.x) return null;
+    const l = { pub: await crypto.subtle.importKey('jwk', jwk(e.x, e.y), EC, true, ['verify']) };
+    if (e.d) l.priv = await crypto.subtle.importKey('jwk', jwk(e.x, e.y, e.d), EC, false, ['sign']);
+    return (llave[g] = l);
   }
-  async function trae(x) {
+  const firma = async (g, v) => b64(await crypto.subtle.sign(SHA, (await abreLlave(g)).priv, txt.encode(g + JSON.stringify(v))));
+  const vale = async (g, v, f) => {
     try {
-      const r = await rpc('abrir_grupo', { p_codigo: x.clave || x.codigo });
-      if (!r) return false;
-      pon(r, x.clave);
-      guarda('g:' + r.id, r);
-      oye(r.id, r.codigo);
-      S.red = true;
-      return r;
+      const l = await abreLlave(g);
+      return !!l && (await crypto.subtle.verify(SHA, l.pub, de64(f), txt.encode(g + JSON.stringify(v))));
     } catch {
-      const r = x.id && (await lee('g:' + x.id));
-      if (r) pon(r, x.clave);
-      S.red = false;
-      return null;
+      return false;
+    }
+  };
+
+  // ---- grupos: lista de registros firmados { k, act, datos, f }; gana el más nuevo y datos null es borrado
+  const lista = () => LS.get('grupos', []),
+    entrada = g => lista().find(x => x.id === g);
+  const clave = g => {
+    const e = entrada(g);
+    return e?.d ? [e.id, e.x, e.y, e.d].join('.') : null;
+  };
+  const codigo = g => {
+    const e = entrada(g);
+    return e ? e.id + '.' + e.h : '';
+  };
+  function arma(g) {
+    const r = regs[g] || {},
+      e = entrada(g);
+    if (!e) return;
+    S.grupos[g] = { nombre: 'Grupo nuevo', gente: [], espera: !r.g, ...(r.g?.datos || {}), id: g, edita: !!e.d };
+    for (const m of [S.grupo, S.ensayos]) for (const k in m) if (m[k].g === g) delete m[k];
+    for (const k in r) {
+      const i = k.indexOf(':'),
+        id = k.slice(i + 1),
+        d = r[k].datos;
+      if (i < 0 || !d) continue;
+      if (k.startsWith('cancion:')) S.grupo[id] = { ls: [], ...d, id, grupo: true, g };
+      else S.ensayos[id] = { ...d, id, g };
     }
   }
-  function oye(g, cod) {
-    if (canal[g] || !sb) return;
-    let tm;
-    canal[g] = sb
-      .channel('sala-' + cod, { config: { broadcast: { self: false } } })
-      .on('broadcast', { event: 'vivo' }, ({ payload: p }) => {
-        if (!p || typeof p !== 'object') return;
-        S.vivos[g] = { ...p, act: Date.now() };
-        cambio('vivo');
-      })
-      .on('broadcast', { event: 'quien' }, () => quien(g))
-      .on('broadcast', { event: 'cambio' }, () => {
-        clearTimeout(tm);
-        tm = setTimeout(async () => {
-          await trae(lista().find(x => x.id === g) || { codigo: cod });
-          cambio('canciones');
-        }, 400);
-      });
-    canal[g].subscribe(e => {
-      if (e === 'SUBSCRIBED') di(g, 'quien', {});
+  const CLAVE = /^(g|(cancion|fecha):[\w-]{1,40})$/;
+  async function recibe(g, xs) {
+    if (!Array.isArray(xs)) return;
+    let n = 0;
+    for (const x of xs.slice(0, 3000)) {
+      if (!x || !CLAVE.test(x.k) || !Number.isFinite(x.act) || x.act > Date.now() + 864e5 || (regs[g][x.k]?.act || 0) >= x.act) continue;
+      if (!(await vale(g, [x.k, x.act, x.datos], x.f))) continue;
+      regs[g][x.k] = { k: x.k, act: x.act, datos: x.datos, f: x.f };
+      n++;
+    }
+    if (n) {
+      await guarda('g:' + g, regs[g]);
+      arma(g);
+      cambio('canciones');
+    }
+  }
+  async function item(g, k, datos) {
+    if (!entrada(g)?.d) return false;
+    const act = Math.max(Date.now(), (regs[g][k]?.act || 0) + 1),
+      v = datos && JSON.parse(JSON.stringify(datos));
+    regs[g][k] = { k, act, datos: v, f: await firma(g, [k, act, v]) };
+    const ok = await guarda('g:' + g, regs[g]);
+    sala[g]?.regs.send([regs[g][k]]).catch(() => {});
+    return ok;
+  }
+
+  // ---- conexión directa. Los repetidores públicos solo presentan a los equipos, con el saludo cifrado
+  function conecta(g) {
+    const e = entrada(g);
+    if (sala[g] || !e || !window.Conexion) return;
+    const r = Conexion.joinRoom({ appId: 's7ex-j/sala-de-ensayo', password: e.id + e.h, identity: 'none' }, e.id);
+    const s = (sala[g] = { r, regs: r.makeAction('regs'), indice: r.makeAction('indice'), vivo: r.makeAction('vivo') });
+    const cuenta = () => {
+      S.con[g] = Object.keys(r.getPeers()).length;
+      cambio('con');
+    };
+    const indice = () => ({ x: entrada(g)?.x, y: entrada(g)?.y, n: Object.fromEntries(Object.values(regs[g]).map(q => [q.k, q.act])) });
+    r.onPeerJoin(({ peerId }) => {
+      cuenta();
+      s.indice.send(indice(), { target: peerId }).catch(() => {});
+      quien(g);
+    });
+    r.onPeerLeave(() => setTimeout(cuenta));
+    s.indice.onMessage(async (d, { peerId }) => {
+      if (!d || typeof d.n !== 'object') return;
+      // La llave pública llega de otro equipo y se acepta solo si coincide con la huella del enlace
+      if (!entrada(g).x && typeof d.x === 'string' && typeof d.y === 'string' && (await huella(d.x, d.y)) === e.h) {
+        LS.set(
+          'grupos',
+          lista().map(q => (q.id === g ? { ...q, x: d.x, y: d.y } : q)),
+        );
+        s.indice.send(indice(), { target: peerId }).catch(() => {});
+        return;
+      }
+      const falta = Object.values(regs[g])
+        .filter(q => q.act > (d.n[q.k] || 0))
+        .sort((a, b) => (a.k === 'g' ? -1 : b.k === 'g' ? 1 : 0));
+      if (d.x) for (let i = 0; i < falta.length; i += 15) await s.regs.send(falta.slice(i, i + 15), { target: peerId }).catch(() => {});
+      else s.indice.send(indice(), { target: peerId }).catch(() => {});
+    });
+    let fila = Promise.resolve(); // de uno en uno, para no pisar lo que se va guardando
+    s.regs.onMessage(d => {
+      fila = fila.then(() => recibe(g, d)).catch(() => {});
+    });
+    s.vivo.onMessage(async d => {
+      if (!d?.v || !(d.v.act > (S.vivos[g]?.env || 0)) || !(await vale(g, d.v, d.f))) return;
+      S.vivos[g] = { ...d.v, env: d.v.act, act: Date.now() };
+      cambio('vivo');
     });
   }
-  const di = (g, event, payload) => canal[g]?.send({ type: 'broadcast', event, payload });
+
   async function iniciar(fn, alQuien) {
     cambio = fn;
     quien = alQuien;
     S.rango = LS.get('rango');
     for (const [k, c] of Object.entries((await lee('canciones')) || {})) S.mias[k] = { ls: [], ...c, id: k };
-    if (window.supabase) sb = window.supabase.createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    if (!lista().length) S.listo = true;
-    cambio();
-    await Promise.all(lista().map(trae));
+    for (const e of lista()) {
+      regs[e.id] = (await lee('g:' + e.id)) || {};
+      arma(e.id);
+    }
     S.listo = true;
     cambio();
+    lista().forEach(e => conecta(e.id));
     navigator.storage?.persist?.().catch(() => {});
   }
   async function unirse(cod) {
-    const r = await trae({ codigo: cod, clave: cod }).catch(() => null);
-    if (!r) return r;
-    const x = { id: r.id, codigo: r.codigo, ...(r.edita && { clave: cod }) },
-      ya = lista().find(q => q.id === r.id);
-    if (!ya || (x.clave && !ya.clave)) LS.set('grupos', [...lista().filter(q => q.id !== r.id), x]);
-    S.grupos[r.id].edita = !!(x.clave || ya?.clave);
-    return r.id;
-  }
-  const cola = {}; // una escritura a la vez por documento; solo queda la última pendiente
-  function escribe(k, f, a) {
-    const q = (cola[k] ||= {});
-    q.sig = a;
-    return (q.p ||= (async () => {
+    const p = String(cod).trim().split('.');
+    let e;
+    if (!/^[\w-]{8,40}$/.test(p[0]) || ![2, 4].includes(p.length)) return false;
+    if (p.length === 4) {
       try {
-        while (q.sig) {
-          const x = q.sig;
-          q.sig = null;
-          if (!(await rpc(f, x))) return false;
-        }
-        return true;
+        await crypto.subtle.importKey('jwk', jwk(p[1], p[2], p[3]), EC, false, ['sign']);
       } catch {
         return false;
-      } finally {
-        q.p = null;
       }
-    })());
+      e = { id: p[0], h: await huella(p[1], p[2]), x: p[1], y: p[2], d: p[3] };
+    } else e = { id: p[0], h: p[1] };
+    const ya = entrada(e.id);
+    if (ya && ya.h !== e.h) return false;
+    LS.set('grupos', [...lista().filter(q => q.id !== e.id), { ...ya, ...e }]);
+    delete llave[e.id];
+    regs[e.id] ||= (await lee('g:' + e.id)) || {};
+    arma(e.id);
+    conecta(e.id);
+    return e.id;
   }
-  const item = async (g, tipo, id, v) => {
-    const c = clave(g);
-    if (!c) return false;
-    const ok = await escribe(g + tipo + id, 'guardar_item', { p_clave: c, p_tipo: tipo, p_id: id, p_datos: v });
-    if (ok) di(g, 'cambio', {});
-    return ok;
-  };
+  async function grupo(id, v) {
+    if (!id) {
+      const k = await crypto.subtle.exportKey('jwk', (await crypto.subtle.generateKey(EC, true, ['sign', 'verify'])).privateKey);
+      id = b64(crypto.getRandomValues(new Uint8Array(12)));
+      if (!LS.set('grupos', [...lista(), { id, h: await huella(k.x, k.y), x: k.x, y: k.y, d: k.d }])) return false;
+      regs[id] = {};
+    }
+    if (!(await item(id, 'g', v))) return false;
+    arma(id);
+    conecta(id);
+    return id;
+  }
   const local = () => guarda('canciones', Object.fromEntries(Object.entries(S.mias).map(([k, c]) => [k, limpia(c)])));
   async function guardar(c) {
     c.act = Date.now();
     if (c.grupo) {
       S.grupo[c.id] = c;
-      return item(c.g, 'cancion', c.id, limpia(c));
+      return item(c.g, 'cancion:' + c.id, limpia(c));
     }
     S.mias[c.id] = c;
     return local();
   }
   async function borrar(c) {
     if (c.grupo) {
-      if (!(await item(c.g, 'cancion', c.id, null))) return false;
+      if (!(await item(c.g, 'cancion:' + c.id, null))) return false;
       delete S.grupo[c.id];
       return true;
     }
@@ -178,9 +252,8 @@ const D = (() => {
     return local();
   }
   async function compartir(c, g) {
-    const n = { ...c, grupo: true, g };
-    if (!(await item(g, 'cancion', c.id, limpia(c)))) return false;
-    S.grupo[c.id] = n;
+    if (!(await item(g, 'cancion:' + c.id, limpia(c)))) return false;
+    S.grupo[c.id] = { ...c, grupo: true, g };
     delete S.mias[c.id];
     await local();
     return true;
@@ -189,46 +262,34 @@ const D = (() => {
     const g = v ? v.g : S.ensayos[id]?.g;
     if (!g) return false;
     const { g: _, id: __, ens, sel, rep, ...r } = v || {};
-    const ok = await item(g, 'fecha', id, v ? r : null);
+    const ok = await item(g, 'fecha:' + id, v ? r : null);
     if (ok) {
       if (v) S.ensayos[id] = { ...r, id, g };
       else delete S.ensayos[id];
     }
     return ok;
   }
-  async function grupo(id, v) {
-    try {
-      if (id) {
-        const ok = await rpc('guardar_grupo', { p_clave: clave(id), p_datos: v });
-        if (ok) {
-          S.grupos[id] = { ...S.grupos[id], ...v };
-          di(id, 'cambio', {});
-        }
-        return ok && id;
-      }
-      const r = await rpc('crear_grupo', { p_datos: v });
-      LS.set('grupos', [...lista(), { id: r.id, codigo: r.codigo, clave: r.clave }]);
-      S.grupos[r.id] = { ...v, id: r.id, codigo: r.codigo, edita: true };
-      oye(r.id, r.codigo);
-      return r.id;
-    } catch {
-      return false;
-    }
-  }
-  const salir = g => {
+  function salir(g) {
     LS.set(
       'grupos',
       lista().filter(x => x.id !== g),
     );
-    canal[g]?.unsubscribe();
-    delete canal[g];
-    delete S.grupos[g];
+    sala[g]?.r.leave().catch(() => {});
+    idb('datos', 'readwrite', s => s.delete('g:' + g)).catch(() => {});
+    for (const m of [sala, regs, llave, S.grupos, S.vivos, S.con]) delete m[g];
     for (const m of [S.grupo, S.ensayos]) for (const k in m) if (m[k].g === g) delete m[k];
-  };
-  const vivo = async (g, v) => {
+  }
+  async function vivo(g, v) {
     S.vivos[g] = v;
-    return canal[g] ? (await di(g, 'vivo', v)) === 'ok' : false;
-  };
+    if (!sala[g] || !entrada(g)?.d) return false;
+    const x = JSON.parse(JSON.stringify(v));
+    try {
+      await sala[g].vivo.send({ v: x, f: await firma(g, x) });
+      return true;
+    } catch {
+      return !S.con[g];
+    }
+  }
   const rango = r => {
       S.rango = r;
       LS.set('rango', r);
@@ -272,6 +333,7 @@ const D = (() => {
     grupo,
     salir,
     clave,
+    codigo,
     vivo,
     rango,
     audio,
