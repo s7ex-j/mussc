@@ -179,3 +179,4 @@ footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; }
   tbody th { width: 38%; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .bt { transition: none; } }
+.marca img { border-radius: 9px; }

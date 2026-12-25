@@ -1686,7 +1686,7 @@
       id = rutaId(),
       act = id || ruta === 'editor' ? 'canciones' : ['grupo', 'fecha'].includes(ruta) ? 'inicio' : ruta;
     document.documentElement.style.setProperty('--gc', COL[g?.color] || COL.naranja);
-    $('#marca').innerHTML = `${foto(g)}<span>${esc(g?.nombre || 'Mussc')}</span>`;
+    $('#marca').innerHTML = `${g ? foto(g) : '<img class="av" src="img/icono.svg" alt="">'}<span>${esc(g?.nombre || 'Mussc')}</span>`;
     document
       .querySelectorAll('#lado nav a,#tabs a')
       .forEach(a =>
