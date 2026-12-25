@@ -16,6 +16,8 @@
       g: null,
       fs: 26,
       ajuste: 0,
+      gig: false, // letra gigante: una estrofa por pantalla
+      gl: 4, // líneas por pantalla
       capos: {},
       ...LS.get('prefs', {}),
     },
@@ -254,8 +256,88 @@
   }
   const hoja = c => {
     const { bs } = partes(c);
-    return `<div class="hoja">${bs.map(b => `<section class="parte${b.ins ? ' ins' : ''}"><h3>${esc(b.n)}</h3><div>${b.l.map(i => linea(c, c.ls[i], i)).join('')}</div></section>`).join('')}</div>`;
+    return `<div class="hoja">${bs
+      .map((b, n) => {
+        const q = b.ins && !marca && cuadro(c, n);
+        return `<section class="parte${b.ins ? ' ins' : ''}"><h3>${esc(b.n)}</h3><div>${q || b.l.map(i => linea(c, c.ls[i], i)).join('')}</div></section>`;
+      })
+      .join('')}</div>`;
   };
+  // Tramo de una parte sin letra: de dónde a dónde suena. t: una vuelta concreta; si no, la primera
+  function tramo(c, n, t) {
+    const L = linT(c),
+      { de } = partes(c),
+      a = L.findIndex(x => de[x.i] === n && (t == null || Math.abs(x.t - t) < 0.02));
+    if (a < 0) return null;
+    let z = a;
+    while (L[z] && de[L[z].i] === n) z++;
+    return [a ? L[a].t : 0, L[z]?.t ?? finC(c)];
+  }
+  // Intro, solo o puente como lo anota un músico: un cuadro por compás, una raya por cada pulso que se sostiene
+  // (dos acordes en el mismo compás quedan «Em / Bm /»), % si el compás se repite y «×3» si vuelve toda la frase
+  function cuadro(c, n, t) {
+    const o = rejilla(c),
+      tr = o.t.length > 0 && tramo(c, n, t);
+    if (!tr) return '';
+    const ms = [];
+    let act = null;
+    for (const [k, b] of o.unos.entries()) {
+      const sg = o.unos[k + 1] ?? b + o.comp,
+        h = b <= 0 ? 0 : o.t[b];
+      if (h == null || h >= tr[1] - 0.25) break;
+      const ps = [];
+      for (let q = b; q < sg; q++) {
+        const e = o.en[q],
+          cam = e && (!act || e.x.c !== act.x.c);
+        if (e) act = e;
+        ps.push((cam || (q === b && act)) && act ? { e: act, s: act.x.c } : null);
+      }
+      if (h < tr[0] - 0.25) continue;
+      ms.push({
+        k,
+        ps,
+        s: ps
+          .filter(Boolean)
+          .map(x => x.s)
+          .join(' '),
+      });
+    }
+    if (!ms.length || !ms.some(m => m.s)) return '';
+    const cel = (l, igual) => {
+      const m = l[0],
+        ks = `data-k="${l.map(x => x.k).join(' ')}"`,
+        n = m.ps.filter(Boolean).length;
+      if (igual) return `<div class="cmp" ${ks}><em class="pc" title="Igual que el compás anterior">%</em></div>`;
+      // el acorde ocupa el doble que una raya, para que se lea grande
+      return `<div class="cmp" style="--comp:${o.comp + n}" ${ks}>${m.ps
+        .map(p => {
+          const a = p && M.leer(p.s);
+          return a
+            ? `<i class="nu"><button class="ac${p.e.x.d ? ' d' : ''}" data-a="acorde" data-l="${p.e.i ?? ''}" data-c="${p.e.j ?? ''}">${cifra(txt(c, a), 2)}</button></i>`
+            : '<i>/</i>';
+        })
+        .join('')}</div>`;
+    };
+    // con nombres largos caben menos compases por fila
+    const mx = ms.some(m => m.ps.reduce((q, p) => q + (p ? txt(c, M.leer(p.s) || { r: 0, q: '' }).length : 0), 0) > 8) ? 2 : 4;
+    // el detector puede adelantar un acorde un pulso: para comparar compases vale qué acordes hay y en qué orden
+    return `<div class="cua">${Armonia.dobla(ms.map(m => m.s))
+      .map(g => {
+        let u = null;
+        const h = Array.from({ length: g.l }, (_, i) => {
+          const l = Array.from({ length: g.n }, (_, v) => ms[g.a + v * g.l + i]),
+            // de las vueltas, se escribe la forma más frecuente
+            f = x => x.ps.map(p => (p ? p.s : '/')).join(),
+            mj = l.reduce((a, x) => (l.filter(y => f(y) === f(x)).length > l.filter(y => f(y) === f(a)).length ? x : a), l[0]),
+            solo = mj.ps.filter(Boolean).length === 1,
+            ig = i % mx && solo && f(mj) === u;
+          u = f(mj);
+          return cel([mj, ...l.filter(x => x !== mj)], ig);
+        }).join('');
+        return `<div class="gru${g.n > 1 ? ' rp' : ''}" style="--mx:${mx};--c:${Math.min(mx, g.l)}" data-ks="${Array.from({ length: g.n }, (_, v) => ms[g.a + v * g.l].k).join(' ')}">${h}${g.n > 1 ? `<b class="vez" title="Se toca ${g.n} veces" data-n="${g.n}">×${g.n}</b>` : ''}</div>`;
+      })
+      .join('')}</div>`;
+  }
 
   // Dedos de las posturas abiertas más usadas; el resto se deduce de los trastes
   const DEDOS = {
@@ -437,9 +519,11 @@
   }
   // Vista por compases, como un cifrado: barra, acorde donde cambia y una raya por cada pulso que se sostiene
   // Nombre del acorde a la medida de su lugar: la raíz grande y lo demás más chico. n: pulsos libres hasta el siguiente
+  const reg = document.createElement('canvas').getContext('2d'),
+    ancho = (x, p) => ((reg.font = `${p} 100px Gabarito, sans-serif`), reg.measureText(x).width / 100);
   const cifra = (t, n) => {
     const m = /^((?:Do|Re|Mi|Fa|Sol|La|Si|[A-G])[#b]?m?(?!aj))(.*)$/.exec(t) || [, t, ''];
-    return `<span class="cif" style="--l:${(m[1].length * 0.64 + m[2].length * 0.36).toFixed(2)};--n:${Math.min(n, 2)}">${esc(m[1])}${m[2] ? `<small>${esc(m[2])}</small>` : ''}</span>`;
+    return `<span class="cif" style="--l:${(ancho(m[1], 700) + ancho(m[2], 600) * 0.58 + 0.04).toFixed(2)};--n:${Math.min(n, 2)}">${esc(m[1])}${m[2] ? `<small>${esc(m[2])}</small>` : ''}</span>`;
   };
   function compases(c, prac) {
     const o = rejilla(c);
@@ -492,12 +576,17 @@
     return `<div class="meds" style="--comp:${o.comp}">${h}</div>`;
   }
   // Tarjeta de acorde: nombre, cómo se hace y qué notas tiene
+  // Nombre de acorde para una tarjeta: la raíz grande, lo demás más chico, y nunca más ancho que su lugar
+  const nomA = t => {
+    const m = /^((?:Do|Re|Mi|Fa|Sol|La|Si|[A-G])[#b]?m?(?!aj))(.*)$/.exec(t) || [, t, ''];
+    return `<b class="nA" style="--w:${(ancho(m[1], 800) + ancho(m[2], 700) * 0.56 + 0.05).toFixed(3)}">${esc(m[1])}${m[2] ? `<small>${esc(m[2])}</small>` : ''}</b>`;
+  };
   const tarjA = (c, e, cl) => {
     const a0 = M.leer(e.x.c),
       a = mio(c, a0),
       g = M.grado(a0, tonoC(c)),
       d = P.instr === 'voz' ? '' : diag(a);
-    return `<div class="tj ${cl}"><div><b>${esc(txt(c, a0))}</b><span>${notasDe(a, M.moverTono(tonoC(c), giro(c)))}</span></div>${d}</div>`;
+    return `<div class="tj ${cl}"><div>${nomA(txt(c, a0))}<span>${notasDe(a, M.moverTono(tonoC(c), giro(c)))}</span></div>${d}</div>`;
   };
   let bM = -9;
   const pulsa = (c, p) => {
@@ -536,6 +625,7 @@
           if (P.vista === 'compases' && atril.hidden) sigue(m);
         }
       }
+      marcaCua(o, ku, en);
       const f = $('#falta');
       if (f) {
         const n = prox?.t != null ? Math.max(0, busca(o.t, prox.t + 0.1) - b) : 0;
@@ -580,6 +670,94 @@
     const x = mp[q],
       cb = q >= 0 && document.querySelectorAll('.secc')[q]?.querySelector('i');
     if (cb) cb.style.width = Math.min(100, (100 * (p - x.t)) / Math.max(0.1, x.z - x.t)) + '%';
+  }
+  // Compás que suena en las partes sin letra, y en qué vuelta va
+  function marcaCua(o, ku, en) {
+    const z = atril.hidden ? vista : atril;
+    z.querySelectorAll('.cmp.ya,.cmp .va').forEach(x => x.classList.remove('ya', 'va'));
+    const m = z.querySelector(`.cmp[data-k~="${ku}"]`);
+    if (!m) return;
+    m.classList.add('ya');
+    m.children[en]?.classList.add('va');
+    const g = m.parentNode,
+      v = g.querySelector('.vez');
+    if (v) {
+      const n = g.dataset.ks.split(' ').filter(x => +x <= ku).length;
+      v.textContent = R.toca && n ? `${n} de ${v.dataset.n}` : '×' + v.dataset.n;
+    }
+    if (m !== esc0.cu) {
+      esc0.cu = m;
+      if (!atril.hidden && !P.gig) {
+        const h = $('#ahoja');
+        if (Date.now() - mano > 4000 || !R.toca)
+          h.scrollTo({
+            top: h.scrollTop + m.getBoundingClientRect().top - h.getBoundingClientRect().top - h.clientHeight * 0.18,
+            behavior: 'smooth',
+          });
+      } else sigue(m);
+    }
+  }
+  // ---- letra gigante: una estrofa por pantalla, tan grande como quepa
+  const PG = new WeakMap();
+  function paginas(c) {
+    const cl = P.gl + '|' + (c.al ? 1 : 0),
+      m = PG.get(c.ls);
+    if (m?.cl === cl) return m.l;
+    const { bs, de } = partes(c),
+      L = linT(c),
+      vs = [];
+    if (L.length)
+      for (const x of L) {
+        const n = de[x.i];
+        if (n == null) continue;
+        const u = vs[vs.length - 1];
+        if (u && u.n === n) u.l.push(x);
+        else vs.push({ n, l: [x] });
+      }
+    else bs.forEach((b, n) => vs.push({ n, l: b.l.map(i => ({ i })) }));
+    const l = [];
+    for (const v of vs) {
+      const b = bs[v.n];
+      if (b.ins) {
+        l.push({ ...v, t: l.length ? v.l[0].t : 0, nom: b.n, ins: 1 });
+        continue;
+      }
+      // en trozos parejos: 5 líneas de a 4 son 3 y 2, no 4 y 1
+      const k = Math.ceil(v.l.length / P.gl),
+        q = Math.ceil(v.l.length / k);
+      for (let i = 0; i < v.l.length; i += q) l.push({ n: v.n, l: v.l.slice(i, i + q), t: l.length ? v.l[i].t : 0, nom: b.n });
+    }
+    PG.set(c.ls, { cl, l });
+    return l;
+  }
+  let pagA = -1;
+  function pagina(c, k) {
+    const l = paginas(c),
+      g = l[k],
+      h = $('#ahoja');
+    pagA = k;
+    if (!g || !h) return;
+    const sg = l[k + 1],
+      sl = sg && !sg.ins && c.ls[sg.l[0].i].x.replace(/\/{2,}/g, '').trim();
+    h.innerHTML = `<div class="hoja gig${g.ins ? ' gi' : ''}"><header><b>${esc(g.nom)}</b><span>Pantalla ${k + 1} de ${l.length}</span></header><div class="gc"><div>${(g.ins && cuadro(c, g.n, g.l[0].t)) || g.l.map(x => linea(c, c.ls[x.i], x.i)).join('')}</div></div><footer>${sg ? `Sigue ${sl ? `<b>${esc(sl)}</b>` : `<b>${esc(sg.nom)}</b>`}` : 'Última parte'}</footer></div>`;
+    ajustaG();
+  }
+  function ajustaG() {
+    const h = $('#ahoja'),
+      e = h?.querySelector('.gc'),
+      d = e?.firstElementChild;
+    if (!d) return;
+    let a = 14,
+      z = 220;
+    while (z - a > 1) {
+      const m = (a + z) >> 1;
+      h.style.setProperty('--fs', m + 'px');
+      h.style.setProperty('--k', m / 26);
+      if (d.offsetHeight <= e.clientHeight && d.scrollWidth <= e.clientWidth + 1) a = m;
+      else z = m;
+    }
+    h.style.setProperty('--fs', a + 'px');
+    h.style.setProperty('--k', a / 26);
   }
   // Acompaña con el desplazamiento mientras suena, salvo que la persona esté moviendo la página
   // Al pasar de un menú a otro diálogo llega tarde el cierre del primero: no debe contar como respuesta del segundo
@@ -1005,6 +1183,22 @@
     const pi = $('#pista');
     if (pi && c.id === rutaId()) pi.style.transform = `translateX(${-Math.max(0, p) * PX}px)`;
     if (R._r) esc0 = { b: -9 };
+    if (P.gig && !atril.hidden) {
+      const l = paginas(c);
+      let k = 0;
+      // con tiempos, la pantalla cambia un poco antes para alcanzar a leer
+      if (l[0]?.l[0].t != null && !R.libre) l.forEach((g, i) => g.t <= p + 0.7 && (k = i));
+      else
+        k = Math.max(
+          0,
+          l.findIndex(g => g.l.some(x => x.i === li)),
+        );
+      if (k !== pagA || !$('#ahoja .gig')) {
+        pagina(c, k);
+        esc0 = { b: -9 };
+        R._l = -99;
+      }
+    }
     if (c.id === rutaId() || !atril.hidden) escena(c, p, ch, prox, li, vez);
     if (li !== R._l || k !== R._k || vez !== R._v || R._r) {
       const mv = li !== R._l;
@@ -1135,11 +1329,13 @@
       n = ls.indexOf(c.id),
       k = capo(c);
     atril.dataset.id = c.id;
+    atril.classList.toggle('grande', P.gig);
+    pagA = -1;
     atril.innerHTML = `<div class="arr"><div><h2>${esc(c.titulo)}</h2><small>${I().n}, ${nt(M.moverTono(tonoC(c), giro(c)))}${k ? `, capo en traste ${k}` : ''}${I().tr ? ` (suena en ${nt(tonoGrupo(c))})` : ''}</small>${rejilla(c).t.length ? `<div class="pulsos">${Array.from({ length: rejilla(c).comp }, (_, n) => `<i>${n + 1}</i>`).join('')}</div>` : ''}</div><div class="ahora" id="ahora"></div><p class="dat">${nt(tonoGrupo(c))}${rejilla(c).t.length ? ', compás <b id="nComA">–</b>' : ''}</p>${bi('x', 'Salir del atril', 'data-a="salir"')}</div>
-  <div id="ahoja" style="--fs:${P.fs}px;--k:${P.fs / 26}">${hoja(c)}</div>
+  <div id="ahoja" style="--fs:${P.fs}px;--k:${P.fs / 26}">${P.gig ? '' : hoja(c)}</div>
   <div class="aba">${unido ? `<b class="fila">${ic('radio')}Siguiendo a quien guía</b>` : `${bi('chevron-left', 'Línea anterior', 'data-a="lin" data-d="-1"')}<button class="f play" data-a="tocar"></button>${bi('chevron-right', 'Línea siguiente', 'data-a="lin" data-d="1"')}${puede(c) || c.ejemplo ? `<div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(tonoGrupo(c))}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div>` : ''}`}
   <span class="g"></span>${guia && n >= 0 && ls[n + 1] ? `<button class="f" data-a="otra" data-id="${esc(ls[n + 1])}">Sigue: ${esc(cancion(ls[n + 1])?.titulo || 'otra')}${ic('skip-forward')}</button>` : ''}${guia ? `<b class="fila">${ic('radio')}En vivo</b>` : ''}
-  ${unido || guia ? '' : `<button data-a="practicar">${ic('hand')}Practicar</button>`}${bLleno()}<button data-a="ajuste">${ic('timer')}Desfase</button><button data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div>`;
+  <button data-a="gig" aria-pressed="${P.gig}">${ic('a-large-small')}Letra gigante</button><button class="red" data-a="fs" data-d="-3" aria-label="Letra más chica" title="Letra más chica">A−</button><button class="red" data-a="fs" data-d="3" aria-label="Letra más grande" title="Letra más grande">A+</button>${bLleno()}${bi('settings-2', 'Ajustes', 'data-a="ajustes"')}${unido || guia ? '' : `<button data-a="practicar">${ic('hand')}Practicar</button>`}</div>`;
     if (mismo && sc) $('#ahoja').scrollTop = sc;
     else
       setTimeout(() => {
@@ -1157,10 +1353,15 @@
   }
   // En horizontal los controles se apartan mientras suena; un toque los trae de vuelta
   let quieto;
+  const ladoG = x => {
+    if (atril.classList.contains('solo') === x) return;
+    atril.classList.toggle('solo', x);
+    if (P.gig) ajustaG();
+  };
   function despeja() {
-    atril.classList.remove('solo');
+    ladoG(false);
     clearTimeout(quieto);
-    quieto = setTimeout(() => !atril.hidden && R.toca && !marca && atril.classList.add('solo'), 3000);
+    quieto = setTimeout(() => !atril.hidden && R.toca && !marca && ladoG(true), 3000);
   }
   atril.addEventListener('pointermove', e => e.pointerType === 'mouse' && despeja());
   atril.addEventListener('focusin', despeja);
@@ -1311,7 +1512,7 @@
             )
           : [],
         ed = puede(c),
-        v2 = c.voz && c.voz.map(x => x + (c.semis || 0)),
+        v2 = rangoC(c),
         letra = c.ls.some(l => l.x && !M.soloAcordes(l)),
         nota = (i, t, b = '') => `<div class="nota">${ic(i)}<p>${t}</p>${b}</div>`;
       const avisoN = marca
@@ -1379,8 +1580,8 @@
         .join('')}</select></label>
       ${cs.length ? `<label class="aj1"><span>Capo</span><select id="capo">${Array.from({ length: 8 }, (_, n) => `<option value="${n}" ${n === capo(c) ? 'selected' : ''}>${n ? 'Traste ' + n : 'Sin capo'}${n === cs[0].c ? ' (más fácil)' : ''}</option>`).join('')}</select></label>` : ''}
       <label class="aj1"><span>Velocidad</span><select id="vel">${[0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1].map(x => `<option value="${x}" ${x === R.vel ? 'selected' : ''}>${Math.round(x * 100)} %</option>`).join('')}</select></label>
-      <div class="aj2">${tp ? `<button data-a="metro" aria-pressed="${!!P.metro}">Metrónomo</button><button data-a="cuenta" aria-pressed="${!!P.cuenta}">Contar antes</button>` : ''}<button data-a="simple" aria-pressed="${P.simple}">Acordes simples</button><button data-a="lat" aria-pressed="${P.lat}">Do Re Mi</button><button data-a="claro" aria-pressed="${!!P.noche}">Hoja oscura</button></div>
       ${I().tr || capo(c) ? `<p class="sua">${I().tr ? `${I().n} lee en ${nt(M.moverTono(K, I().tr))} y suena en ${nt(K)}.` : `Tocas posiciones de ${nt(M.moverTono(K, -capo(c)))} y suena en ${nt(K)}.`}</p>` : ''}</section>
+      <section class="pan ajd"><h2>Ajustes</h2>${ajustesH(tp)}</section>
       ${
         P.instr !== 'voz' && u.length
           ? `<section class="pan"><h2>Acordes de la canción</h2><div class="dgs">${u
@@ -1439,6 +1640,27 @@
       return vozV();
     },
   };
+  // Ajustes agrupados por lo que cambian. Los mismos en la canción y en el atril
+  function ajustesH(tp, at) {
+    const sw = (a, on, t, d) =>
+        `<button type="button" role="switch" aria-checked="${!!on}" class="sw" data-a="${a}"><span>${t}${d ? `<small>${d}</small>` : ''}</span><i></i></button>`,
+      dos = (a, on, x, y, t) =>
+        `<div class="sw"><span>${t}</span><div class="segm">${[x, y].map((n, i) => `<button type="button" data-a="${a}" data-v="${i}" aria-pressed="${!!on === !!i}">${n}</button>`).join('')}</div></div>`;
+    return `${tp ? `<h3>Pulso</h3>${sw('metro', P.metro, 'Metrónomo')}${sw('cuenta', P.cuenta, 'Contar antes de empezar')}` : ''}<h3>Acordes</h3>${sw('simple', P.simple, 'Acordes simples', 'Gmaj7 se muestra como G')}${dos('lat', P.lat, 'C D E', 'Do Re Mi', 'Nombres')}<h3>Pantalla</h3>${dos('claro', P.noche, 'Clara', 'Oscura', 'Hoja')}${sw('gig', P.gig, 'Letra gigante', 'En el atril, una estrofa por pantalla')}${at && !unido ? `<button type="button" class="sw" data-a="ajuste"><span>Desfase de la letra<small>${P.ajuste ? `${Math.abs(P.ajuste).toFixed(1)} s ${P.ajuste > 0 ? 'después' : 'antes'}` : 'Para parlantes Bluetooth'}</small></span>${ic('chevron-right')}</button>` : ''}`;
+  }
+  const dlgAj = () =>
+    (dlg.innerHTML = `<div class="fila"><h2 class="cr">Ajustes</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="ajd">${ajustesH(rejilla(cancion(R.id)).t.length > 0, 1)}</div>`);
+  // Tras cambiar un ajuste se redibuja lo que está a la vista, sin cerrar la ventana de ajustes
+  function trasAj() {
+    guardaP();
+    if (atril.hidden) return pinta();
+    abreAtril();
+    if (dlg.open && dlg.querySelector('.ajd')) {
+      const f = document.activeElement?.dataset?.a;
+      dlgAj();
+      f && dlg.querySelector(`[data-a=${f}]`)?.focus();
+    }
+  }
   const notasOp = v =>
     '<option value="">No sé</option>' +
     Array.from({ length: 45 }, (_, i) => 36 + i)
@@ -2551,42 +2773,125 @@
       n = Math.abs(d);
     return `Para que te quede cómoda, ${d > 0 ? 'sube' : 'baja'} ${n} ${n === 1 ? 'semitono' : 'semitonos'}.`;
   }
-  const EJER = [
-    ['Boca cerrada', 'Con «mmm», suave y sin empujar', [7, 5, 4, 2, 0], 0.42],
-    ['Trino de labios', 'Labios flojos, aire parejo', [0, 4, 7, 4, 0], 0.4],
-    ['Sirena', 'Con «uuu», desliza de una nota a otra', [0, 12, 0], 0.95],
-    ['Escala', 'Con «no, no, no», mandíbula suelta', [0, 2, 4, 5, 7, 5, 4, 2, 0], 0.3],
-    ['Arpegio', 'Con «ma», abre en la nota alta', [0, 4, 7, 12, 7, 4, 0], 0.36],
-  ];
+  // De qué nota a qué nota canta la voz, en el tono de hoy. Si nadie la anotó, sale de la pista de voz
+  function rangoC(c) {
+    if (c.voz) return c.voz.map(x => x + (c.semis || 0));
+    const l = [];
+    for (const { d, m } of Arreglo.notas(c, 'voz')) for (let i = 0; i < d; i += 0.1) l.push(m);
+    if (l.length < 60) return null;
+    l.sort((a, b) => a - b);
+    return [l[Math.floor(l.length * 0.02)], l[Math.floor(l.length * 0.985)]].map(x => x + difAudio(c));
+  }
   function planVoz() {
     const r = S.rango;
     if (!r) return null;
     const e = vz.ens && S.ensayos[vz.ens],
-      cs = (e ? e.canciones.map(cancion) : [cancion(vz.can)]).filter(c => c && c.voz),
-      hi = Math.max(...cs.map(c => c.voz[1] + (c.semis || 0)), -1),
+      cs = (e ? e.canciones.map(cancion) : [cancion(vz.can)]).filter(c => c && rangoC(c)),
+      vs = cs.map(rangoC),
+      hi = Math.max(...vs.map(v => v[1]), -1),
+      lo = Math.min(...vs.map(v => v[0]), 200),
       tope = hi > 0 ? Math.min(r[1], hi + 1) : r[1] - 2;
-    return { cs, base: r[0] + 2, tope: Math.max(tope, r[0] + 9), hi, nom: e ? 'el ensayo' : cs[0]?.titulo };
+    // de la canción que llega más alto, su frase más alta
+    let fr = null;
+    for (const c of cs) {
+      const L = linT(c),
+        ns = Arreglo.notas(c, 'voz');
+      if (!L.length || !ns.length) continue;
+      const pal = rejilla(c).pal,
+        f = Voz.frase(
+          ns,
+          L.map((x, k) => ({
+            t: x.t,
+            z: L[k + 1]?.t ?? x.t + 6,
+            x: c.ls[x.i].x.trim(),
+            w: pal.filter(p => p.k === k).map(p => ({ t: p.t, x: p.x })),
+          })).filter(x => x.x),
+          difAudio(c),
+        );
+      if (f && f.alto <= r[1] + 2 && (!fr || f.alto > fr.alto)) fr = { ...f, de: c.titulo };
+    }
+    return { cs, lo, tope: Math.max(tope, r[0] + 9), hi, fr, nom: e ? 'el ensayo' : cs[0]?.titulo };
   }
+  const vzLog = () => S.voz || [];
   function vozV() {
     const r = S.rango,
       pl = planVoz(),
-      pc = m => (100 * (m - 36)) / 48,
-      cs = [...delG(), ...Object.values(S.mias), EJ].filter(c => c.voz),
-      e = proximos();
-    return `<h1>Tu voz</h1><p style="margin-top:8px">${r ? `Tu registro va de ${M.midi(r[0])} a ${M.midi(r[1])}, ${r[1] - r[0]} semitonos.` : 'Mide tu registro y armo el calentamiento para lo que vas a cantar.'}</p>
-  <div class="rango" aria-hidden="true">${r ? `<div style="left:${pc(r[0])}%;width:${pc(r[1]) - pc(r[0])}%"><em style="top:12px">Tu voz</em></div>` : ''}${pl && pl.cs.length ? `<div class="can" style="left:${pc(Math.min(...pl.cs.map(c => c.voz[0] + (c.semis || 0))))}%;width:${pc(pl.hi) - pc(Math.min(...pl.cs.map(c => c.voz[0] + (c.semis || 0))))}%"></div>` : ''}<b id="aguja" hidden></b>${[36, 48, 60, 72, 84].map(m => `<span style="left:${Math.min(97, Math.max(2, pc(m)))}%">${M.midi(m)}</span>`).join('')}</div>
-  ${
-    vz.paso
-      ? `<div class="pila"><p><b>${vz.paso === 'lo' ? 'Baja' : 'Sube'} con una «aaa» hasta tu nota más ${vz.paso === 'lo' ? 'grave' : 'aguda'} que salga cómoda y sostenla un segundo.</b></p><p class="ng" id="ng">–</p><div class="fila"><button class="f" data-a="vzok">Guardar ${vz.paso === 'lo' ? 'la grave' : 'la aguda'}: <span id="vzm">–</span></button><button data-a="vzno">Cancelar</button></div></div>`
-      : `<div class="fila"><button class="${r ? '' : 'f'}" data-a="medir">${r ? 'Medir otra vez' : 'Medir con el micrófono'}</button></div><details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Ponerlo a mano</summary><div class="campos" style="margin-top:10px"><label>Nota más grave<select id="vLo">${notasOp(r?.[0])}</select></label><label>Nota más aguda<select id="vHi">${notasOp(r?.[1])}</select></label></div><small>Al elegir una nota, suena para que la compares.</small></details>`
-  }
-  ${
-    r
-      ? `<div class="sep pila"><h2>Calentamiento</h2><label style="max-width:420px">Preparar para<select id="vPara"><option value="">Uso general</option>${e.map(x => `<option value="e:${esc(x.id)}" ${vz.ens === x.id ? 'selected' : ''}>Ensayo del ${esc(fechaL(x))}</option>`).join('')}${cs.map(c => `<option value="c:${esc(c.id)}" ${vz.can === c.id ? 'selected' : ''}>${esc(c.titulo)}</option>`).join('')}</select></label>
-  <p>${(vz.ens || vz.can) && !pl.cs.length ? 'Esas canciones aún no tienen anotada la nota más grave y la más aguda de la voz. Complétalas en «Editar hoja y datos». Mientras, uso tu registro.' : pl.cs.length ? `Subimos hasta ${M.midi(pl.tope)}, ${pl.hi > r[1] ? `tu límite. La canción llega a ${M.midi(pl.hi)}, así que conviene bajarla` : `un poco más de lo que pide ${esc(pl.nom)}`}.` : `De ${M.midi(pl.base)} a ${M.midi(pl.tope)}, sin llegar a tu límite.`}</p>
-  <p class="ng" id="vN" aria-live="off">${vz.act == null ? '' : '–'}</p><ol class="prog"><li><b>1</b><span>Respira<br><small>Cuatro tiempos al tomar aire, ocho al soltar con «sss». Un minuto.</small></span></li>${EJER.map((x, i) => `<li><b>${i + 2}</b><span>${x[0]}<br><small>${x[1]}</small></span><button data-a="ejer" data-n="${i}">${vz.act === i ? 'Parar' : 'Tocar'}</button></li>`).join('')}</ol><p class="sua">Si raspa o duele, para y descansa.</p></div>`
-      : ''
-  }`;
+      todas = [...delG(), ...Object.values(S.mias), EJ],
+      cs = todas.filter(rangoC),
+      e = proximos(),
+      k = vz.k || '10',
+      hoy = new Date(),
+      dias = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(hoy);
+        d.setDate(d.getDate() - 6 + i);
+        const f = d.toLocaleDateString('sv');
+        return {
+          n: 'DLMMJVS'[d.getDay()],
+          m: vzLog()
+            .filter(x => x.d === f)
+            .reduce((a, x) => a + x.m, 0),
+        };
+      }),
+      sem = dias.reduce((a, x) => a + x.m, 0),
+      NEG = new Set([1, 3, 6, 8, 10]),
+      bl = Array.from({ length: 49 }, (_, i) => 36 + i).filter(m => !NEG.has(m % 12)),
+      pb = m => (100 * bl.filter(x => x < m).length) / bl.length,
+      en = (m, v) => v && m >= v[0] && m <= v[1];
+    const teclas = `<div class="tcl" aria-hidden="true">${bl.map(m => `<i class="${en(m, r) ? 'v' : ''}">${m % 12 ? '' : M.midi(m)}</i>`).join('')}${Array.from(
+      { length: 49 },
+      (_, i) => 36 + i,
+    )
+      .filter(m => NEG.has(m % 12))
+      .map(m => `<b class="${en(m, r) ? 'v' : ''}" style="left:${pb(m)}%"></b>`)
+      .join(
+        '',
+      )}<u id="aguja" hidden></u></div>${pl?.cs.length ? `<div class="tcan"><i style="left:${pb(pl.lo)}%;right:${100 - pb(pl.hi + 1)}%"></i><small>Lo que pide ${esc(pl.nom)}: ${M.midi(pl.lo)} a ${M.midi(pl.hi)}</small></div>` : ''}`;
+    const med = `<section class="pan vR"><h2>Tu registro</h2>${r ? `<p><b class="gde">${M.midi(r[0])} a ${M.midi(r[1])}</b> ${r[1] - r[0]} semitonos. Se parece al de ${Voz.tipo(r)}, aunque el tipo de voz no depende solo de esto.</p>` : ''}${teclas}${
+      vz.paso
+        ? `<div class="pila" style="margin-top:16px"><p><b>${vz.paso === 'lo' ? 'Baja' : 'Sube'} con una «aaa» hasta tu nota más ${vz.paso === 'lo' ? 'grave' : 'aguda'} que salga cómoda y sostenla un segundo.</b></p><p class="ng" id="ng">–</p><div class="fila"><button class="f" data-a="vzok">Guardar ${vz.paso === 'lo' ? 'la grave' : 'la aguda'}: <span id="vzm">–</span></button><button data-a="vzno">Cancelar</button></div></div>`
+        : `<div class="fila" style="margin-top:14px"><button class="${r ? '' : 'f'}" data-a="medir">${ic('mic')}${r ? 'Medir otra vez' : 'Medir con el micrófono'}</button></div><details><summary>Ponerlo a mano</summary><div class="campos" style="margin-top:10px"><label>Nota más grave<select id="vLo">${notasOp(r?.[0])}</select></label><label>Nota más aguda<select id="vHi">${notasOp(r?.[1])}</select></label></div><small>Al elegir una nota, suena para que la compares.</small></details>`
+    }</section>`;
+    if (!r)
+      return `<h1>Voz</h1><p style="margin:8px 0 18px">Primero mide hasta dónde llega tu voz. Con eso, los ejercicios suben solo hasta donde puedes.</p>${med}`;
+    const ps = Voz.plan(k, pl.fr),
+      gr = {};
+    for (const [id, x] of Object.entries(Voz.EJ)) (gr[x.g] ||= []).push([id, x]);
+    const fila = cs
+      .map(c => {
+        const v = rangoC(c),
+          d = v[1] > r[1] ? r[1] - v[1] : v[0] < r[0] ? r[0] - v[0] : 0,
+          cabe = v[1] - v[0] <= r[1] - r[0];
+        return `<li><span><b>${esc(c.titulo)}</b><small>${M.midi(v[0])} a ${M.midi(v[1])}</small></span><em class="${d ? 'no' : ''}">${!d ? 'Te queda' : cabe ? `${d > 0 ? 'Súbela' : 'Bájala'} ${Math.abs(d)}` : 'Más amplia que tu voz'}</em></li>`;
+      })
+      .join('');
+    return `<h1>Voz</h1><div class="vz"><div>
+  <section class="pan vI"><h2>Calentar</h2><label>Para<select id="vPara"><option value="">Uso general</option>${e.map(x => `<option value="e:${esc(x.id)}" ${vz.ens === x.id ? 'selected' : ''}>Ensayo del ${esc(fechaL(x))}</option>`).join('')}${cs.map(c => `<option value="c:${esc(c.id)}" ${vz.can === c.id ? 'selected' : ''}>${esc(c.titulo)}</option>`).join('')}</select></label>
+  <div class="segm">${[
+    ['5', '5 min'],
+    ['10', '10 min'],
+    ['20', '20 min'],
+    ['enfriar', 'Enfriar'],
+  ]
+    .map(([v, n]) => `<button data-a="vzK" data-k="${v}" aria-pressed="${k === v}">${n}</button>`)
+    .join('')}</div>
+  <p>${k === 'enfriar' ? 'Para después de cantar: notas que bajan y aire, sin esfuerzo.' : (vz.ens || vz.can) && !pl.cs.length ? 'Esas canciones no tienen pista de voz ni notas anotadas en «Editar hoja y datos», así que uso tu registro.' : pl.cs.length ? `Subes hasta ${M.midi(pl.tope)}, ${pl.hi > r[1] ? `tu límite. La canción llega a ${M.midi(pl.hi)}: conviene bajarla` : `un poco más de lo que pide ${esc(pl.nom)}`}.` : `De ${M.midi(r[0] + 2)} a ${M.midi(pl.tope)}, sin llegar a tu límite.`}</p>
+  <button class="f gdeB" data-a="vzEmp">${ic('play')}Empezar</button>
+  <ol class="vL">${ps
+    .map(x => {
+      const q = x.id === 'frase' ? pl.fr : Voz.EJ[x.id];
+      return `<li><b>${esc(q.n)}</b><small>${x.id === 'frase' ? `De ${esc(q.de)}: «${esc(q.d)}»` : esc(q.d)}</small></li>`;
+    })
+    .join('')}</ol></section>
+  <section class="vE"><h2>Ejercicios sueltos</h2>${Object.entries(gr)
+    .map(
+      ([g, l]) =>
+        `<h3>${g}</h3><div>${l.map(([id, x]) => `<button data-a="vzUno" data-k="${id}">${ic('play')}<span>${esc(x.n)}<small>${esc(x.d)}</small></span></button>`).join('')}</div>`,
+    )
+    .join(
+      '',
+    )}${pl.fr ? `<h3>De tu canción</h3><div><button data-a="vzUno" data-k="frase">${ic('play')}<span>La frase más alta<small>«${esc(pl.fr.d)}», desde cinco semitonos abajo hasta su tono</small></span></button></div>` : ''}</section></div>
+  <aside>${med}<section class="pan"><h2>Esta semana</h2><div class="sem">${dias.map(x => `<span class="${x.m ? 'si' : ''}" title="${x.m} min"><i></i>${x.n}</span>`).join('')}</div><p>${sem ? `${sem} ${sem === 1 ? 'minuto' : 'minutos'} en ${dias.filter(x => x.m).length === 1 ? 'un día' : dias.filter(x => x.m).length + ' días'}.` : 'Todavía no has calentado con la app.'}</p></section>
+  ${fila ? `<section class="pan"><h2>Cómo te quedan</h2><ul class="vQ">${fila}</ul><small>En semitonos, desde el tono de hoy.</small></section>` : ''}<p class="sua">Si raspa o duele, para y descansa. Si sigue por días, consulta a un médico.</p></aside></div>`;
   }
   function paraVoz() {
     vz.tim.forEach(clearTimeout);
@@ -2598,47 +2903,11 @@
     vz.paso = null;
     clearInterval(vz.iv);
   }
-  function ejercicio(n) {
-    const era = vz.act;
+  function sesionV(l) {
+    const pl = planVoz();
     paraVoz();
-    if (era === n) return pinta();
-    vz.act = n;
-    pinta();
     if (R.toca) parar();
-    const [, , pat, d] = EJER[n],
-      { base, tope } = planVoz(),
-      alt = Math.max(...pat);
-    let t = 0.2;
-    const ra = [];
-    for (let b = base; b + alt <= tope; b++) ra.push(b);
-    if (!ra.length) ra.push(base);
-    if (ra.length > 8) {
-      const q = Math.ceil(ra.length / 8);
-      for (let i = ra.length - 2; i > 0; i--) if (i % q) ra.splice(i, 1);
-    }
-    for (const b of ra) {
-      [0, 4, 7].forEach(x => A.suena(b + x, t, 0.7, 0.07));
-      t += 0.8;
-      for (const x of pat) {
-        const m = b + x,
-          q = t;
-        A.suena(m, q, d * 1.1);
-        vz.tim.push(
-          setTimeout(() => {
-            const e = $('#vN');
-            if (e) e.textContent = M.midi(m);
-          }, q * 1000),
-        );
-        t += d;
-      }
-      t += 0.35;
-    }
-    vz.tim.push(
-      setTimeout(() => {
-        vz.act = null;
-        if (ruta === 'voz') pinta();
-      }, t * 1000),
-    );
+    Voz.abre(l || Voz.plan(vz.k || '10', pl.fr), { rango: S.rango, tope: pl.tope, frase: pl.fr });
   }
   async function medir() {
     paraVoz();
@@ -2668,7 +2937,7 @@
       }
       g.textContent = M.midi(Math.round(m));
       ag.hidden = false;
-      ag.style.left = Math.max(0, Math.min(99, (100 * (m - 36)) / 48)) + '%';
+      ag.style.left = Math.max(0, Math.min(99, (100 * (m - 35.5)) / 49)) + '%';
       ult.push(m);
       if (ult.length > 7) ult.shift();
       if (ult.length === 7 && Math.max(...ult) - Math.min(...ult) < 1) {
@@ -2716,14 +2985,21 @@
     },
     cuenta: () => {
       P.cuenta = !P.cuenta;
-      guardaP();
-      pinta();
+      trasAj();
     },
-    claro: () => {
-      P.noche = !P.noche;
-      guardaP();
+    gig: () => {
+      P.gig = !P.gig;
+      trasAj();
+    },
+    ajustes: () => {
+      dlg.onclose = null;
+      dlgAj();
+      if (!dlg.open) dlg.showModal();
+    },
+    claro: e => {
+      P.noche = e.dataset.v ? e.dataset.v === '1' : !P.noche;
       tema();
-      pinta();
+      trasAj();
     },
     estado: e => {
       const c = cancion(e.dataset.id);
@@ -2734,8 +3010,7 @@
     },
     metro: () => {
       P.metro = !P.metro;
-      guardaP();
-      pinta();
+      trasAj();
     },
     lleno: () => llena(!lleno),
     premez: e => {
@@ -3104,6 +3379,11 @@
     },
     lin: e => {
       const c = actual();
+      if (P.gig && !atril.hidden) {
+        const g = paginas(c)[pagA + +e.dataset.d];
+        if (g) irLinea(g.l[0].i, g.l[0].t);
+        return;
+      }
       let i = R.linea;
       do i += +e.dataset.d;
       while (c.ls[i] && !c.ls[i].x && !(c.ls[i].c || []).length);
@@ -3122,17 +3402,22 @@
       clearTimeout(X.tm);
       X.tm = setTimeout(() => R.id === c.id && afinar(c), 700);
     },
-    lat: () => {
-      P.lat = !P.lat;
-      guardaP();
-      pinta();
+    lat: e => {
+      P.lat = e.dataset.v ? e.dataset.v === '1' : !P.lat;
+      trasAj();
     },
     simple: () => {
       P.simple = !P.simple;
-      guardaP();
-      pinta();
+      trasAj();
     },
     fs: e => {
+      if (P.gig) {
+        // en letra gigante, más grande es menos líneas por pantalla
+        P.gl = Math.max(1, Math.min(6, P.gl - Math.sign(+e.dataset.d)));
+        guardaP();
+        pagA = -1;
+        return aviso(P.gl === 1 ? 'Una línea por pantalla' : `Hasta ${P.gl} líneas por pantalla`, 1800);
+      }
       P.fs = Math.max(16, Math.min(60, P.fs + +e.dataset.d));
       guardaP();
       $('#ahoja').style.setProperty('--fs', P.fs + 'px');
@@ -3280,11 +3565,17 @@
       D.rango(r);
       pinta();
     },
-    ejer: e => ejercicio(+e.dataset.n),
+    vzK: e => {
+      vz.k = e.dataset.k;
+      pinta();
+    },
+    vzEmp: () => sesionV(),
+    vzUno: e => sesionV([{ id: e.dataset.k, m: 2 }]),
   };
-  function irLinea(i) {
+  addEventListener('resize', () => !atril.hidden && P.gig && ajustaG());
+  function irLinea(i, h) {
     const c = actual(),
-      p0 = pos(),
+      p0 = h ?? pos(),
       t = c.al ? c.al.rec.filter(e => e.i === i).sort((a, b) => Math.abs(a.t - p0) - Math.abs(b.t - p0))[0]?.t : c.ls[i]?.t;
     if (unido) return;
     if (t != null) {
@@ -3666,6 +3957,13 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
     aviso(`Descargado: ${nombre}`);
   }
+  Voz.une({
+    esc,
+    ic,
+    bi,
+    anota: (m, p) => D.vozDia({ d: new Date().toLocaleDateString('sv'), m, p: p == null ? null : Math.round(p * 100) }),
+    vuelve: () => ruta === 'voz' && pinta(),
+  });
   Practica.une({
     descarga,
     esc,
@@ -3685,6 +3983,10 @@
     instr: () => P.instr,
     pantalla: bLleno,
     sube: id => X.subirP({ dataset: { id } }),
+    lee: () => {
+      dlg.innerHTML = `<div class="fila"><h2 class="cr">Cómo leer la armonía</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><ul class="lee"><li><b>Altura</b> Más arriba, más agudo. La cinta blanca es la voz.</li><li><b>Color</b> Cada nota tiene el suyo, igual que en el círculo. Colores vecinos suenan emparentados.</li><li><b>Llena o hueca</b> Llena si pertenece al acorde; hueca si va de paso.</li><li><b>Escalera de arriba</b> Los acordes de abajo son reposo, los del medio se mueven, los de arriba tienen tensión y piden resolver.</li><li><b>Círculo</b> Los acordes que usa la canción, más grandes cuanto más duran. Las líneas son los cambios, más gruesas si se repiten. El gajo claro es el tono. Toca un acorde para oírlo.</li></ul>`;
+      if (!dlg.open) dlg.showModal();
+    },
     puede,
     // el audio de la canción abierta
     audio: c => mia(c) && R.audio,

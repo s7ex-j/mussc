@@ -124,6 +124,7 @@ const Practica = (() => {
     ['acordes', 'Acordes'],
     ['melodia', 'Melodía'],
     ['partitura', 'Partitura'],
+    ['armonia', 'Armonía'],
   ];
   const bi = (i, tx, a, on) =>
     `<button type="button" class="red" ${a} aria-label="${tx}" title="${tx}"${on == null ? '' : ` aria-pressed="${on}"`}>${U.ic(i)}</button>`;
@@ -155,7 +156,8 @@ const Practica = (() => {
         ['metro', 'Solo metrónomo'],
         ['nada', 'Nada'],
       ].filter(Boolean);
-    if (vis.hoja == null) vis.hoja = F.hoja === 'ac' ? 'ac' : c.par ? 'par' : partes().length ? 'mel' : 'ac';
+    if (vis.hoja == null)
+      vis.hoja = ['ac', 'guia', 'banda'].includes(F.hoja) ? F.hoja : c.par ? 'par' : partes().length ? 'mel' : 'ac';
     prepara();
     el.innerHTML = `<div class="pArr"><div><h2>${U.esc(c.titulo)}</h2><small>${I().n}${cp && F.tab === 'acordes' ? `, capo en traste ${cp}` : ''}, suena en ${U.nt(tono())}</small></div><span id="pTon"></span><div class="segm" role="group" aria-label="Qué practicar">${TABS.map(([i, n]) => `<button data-p="tab" data-k="${i}" aria-pressed="${F.tab === i}">${n}</button>`).join('')}</div>${U.pantalla()}${bi('x', 'Salir de la práctica', 'data-p="cerrar"')}</div><div id="pv" class="pv ${F.tab}"></div>
     <div class="pAba"><button class="f play" data-p="anda"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-p="atras"')}<input type="range" id="pLin" class="linea" min="0" max="${Math.max(1, U.fin(c)).toFixed(1)}" step="0.1" value="${t}" aria-label="Momento de la canción"><span id="pT"></span>
@@ -170,8 +172,16 @@ const Practica = (() => {
   // Qué parte se toca y cuán detallada
   const eligeP = () => {
     const l = partes();
-    return `${l.length > 1 ? `<label class="mini"><span>Tocar</span><select id="pPar" aria-label="Qué parte tocar">${l.map(([v, n]) => `<option value="${v}" ${v === vis.parte ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<button data-p="facil" aria-pressed="${F.facil}">Simple</button>`;
+    return `${l.length > 1 ? `<label class="mini"><span>Tocar</span><select id="pPar" aria-label="Qué parte tocar">${l.map(([v, n]) => `<option value="${v}" ${v === vis.parte ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}<button data-p="facil" data-v="${F.facil ? '' : 1}" aria-pressed="${F.facil}">Simple</button>`;
   };
+  // Simple: hasta corcheas. Detallada: semicorcheas y, en guitarra, bajo y dedos por separado
+  const nivel = () =>
+    `<span class="segm nv" role="group" aria-label="Detalle">${[
+      ['1', 'Simple'],
+      ['', 'Detallada'],
+    ]
+      .map(([v, n]) => `<button data-p="facil" data-v="${v}" aria-pressed="${F.facil === !!v}">${n}</button>`)
+      .join('')}</span>`;
   // Cambio de tono sugerido para que la parte salga cómoda en quena o zampoña
   function sugiere() {
     const bt = $('#pTon'),
@@ -218,7 +228,72 @@ const Practica = (() => {
       mide();
     },
     partitura,
+    armonia() {
+      const v = $('#pv'),
+        ac = acordes();
+      if (!ac.length)
+        return (v.innerHTML = falta('Para ver la armonía, la canción necesita acordes con tiempos. Agrega el audio y vuelve.'));
+      const ps = {};
+      for (const p of ['voz', 'guitarra', 'piano', 'otros', 'bajo']) {
+        const n = oidas(p);
+        if (n.length > 7) ps[p] = n;
+      }
+      // sin pistas separadas se dibujan las notas de cada acorde
+      if (!Object.keys(ps).some(p => p !== 'voz'))
+        ps.acorde = ac.flatMap((e, i) => {
+          const d = (ac[i + 1]?.t ?? U.fin(c)) - e.t;
+          return [Partitura.izq(e.a), ...Partitura.der(e.a)].map(m => ({ t: e.t, d, m }));
+        });
+      vis.ar = Lienzo.prepara({ pistas: ps, ac, k: tono(), o, pal: o.pal, partes: U.mapa(c), fin: U.fin(c) });
+      vis.oc = new Set(F.oculta || []);
+      v.innerHTML = `<canvas id="hL" aria-label="Notas de la canción"></canvas><aside><canvas id="hM" aria-label="Mapa de acordes"></canvas><div id="hT"></div></aside><div class="hP">${Object.keys(
+        ps,
+      )
+        .map(
+          p =>
+            `<button data-p="oculta" data-k="${p}" aria-pressed="${!vis.oc.has(p)}"><i class="fg ${p}"></i>${p === 'acorde' ? 'Acordes' : Arreglo.nombre(p)}</button>`,
+        )
+        .join(
+          '',
+        )}<button data-p="leeH">Cómo leerlo</button>${U.puedeSep(c) ? '<button data-p="sacaMel">Ver también cada instrumento</button>' : ''}</div>`;
+    },
   };
+  const nomH = a => M.escribir({ b: null, ...a }, M.usaBem(tono()), U.P.lat),
+    nn = r => M.nom(r, M.usaBem(tono()), U.P.lat),
+    y3 = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l[0]);
+  // Lienzo del tamaño de su caja, sin emborronarse en pantallas densas
+  const talla = cv => {
+    const d = Math.min(2, devicePixelRatio || 1),
+      w = cv.clientWidth,
+      h = cv.clientHeight,
+      g = cv.getContext('2d');
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
+      cv.width = Math.round(w * d);
+      cv.height = Math.round(h * d);
+      vis.ht = null;
+    }
+    g.setTransform(d, 0, 0, d, 0, 0);
+    return [g, w, h];
+  };
+  function muestraH() {
+    const cv = $('#hL'),
+      d = vis.ar;
+    if (!cv || !d) return;
+    const [g, w, h] = talla(cv),
+      [g2, L] = talla($('#hM'));
+    if (vis.ht === t) return;
+    vis.ht = t;
+    const act = Lienzo.dibuja(g, w, h, t, d, { nom: nomH, ocultas: vis.oc });
+    Lienzo.mapa(g2, L, t, d, { nom: nomH });
+    const i = d.as.indexOf(act);
+    if (vis.hi_ === i) return;
+    vis.hi_ = i;
+    const e = act || d.as[0],
+      s = d.as[d.as.indexOf(e) + 1],
+      cm = s ? Armonia.comunes(e.a, s.a) : [];
+    $('#hT').innerHTML =
+      `<p class="hN"><b>${U.esc(nomH(e.a))}</b><span>${U.esc(e.g)}</span><em>${Armonia.NOM[e.f.f]}</em></p><p class="hC">${e.pc.map(r => `<i style="background:${Lienzo.col(r)}">${nn(r)}</i>`).join('')}</p><p>${U.esc(Armonia.frase(d.k, e.a, s?.a, nomH))}${s ? ` ${cm.length ? `Con ${U.esc(nomH(s.a))} comparte ${y3(cm.map(nn))}.` : `Con ${U.esc(nomH(s.a))} no comparte notas: el cambio se nota más.`}` : ''}</p>`;
+  }
 
   // ---- reloj: la canción manda si está sonando; si no, un pulso propio
   const canta = (m, cuando, d, v) => A.suena(m, cuando, d, v);
@@ -302,6 +377,7 @@ const Practica = (() => {
     if (x && x.textContent !== s) x.textContent = s;
     if (F.tab === 'acordes') muestraA();
     else if (F.tab === 'melodia') vis.cv?.isConnected && dibuja();
+    else if (F.tab === 'armonia') muestraH();
     else muestraP();
   }
 
@@ -602,11 +678,21 @@ const Practica = (() => {
   let xmlA = '';
   async function partitura() {
     const v = $('#pv'),
-      tr = (I().tr || 0) - (vis.hoja === 'mel' ? cp : 0),
+      tr = vis.hoja === 'banda' ? 0 : (I().tr || 0) - (vis.hoja === 'mel' ? cp : 0),
       kk = M.moverTono(tono(), tr),
+      ban = [
+        ['voz', 'voz'],
+        ['guitarra', 'guitarra'],
+        ['piano', 'piano'],
+        ['otros', 'flauta'],
+        ['bajo', 'bajo'],
+      ].filter(([p]) => oidas(p).length > 7),
+      hayV = ban.some(x => x[0] === 'voz') && U.tiempos(c).length,
       op = [
         c.par && ['par', 'La que subiste'],
         partes().length && ['mel', 'Notas'],
+        hayV && ['guia', 'Guía: voz y rasgueo'],
+        ban.length > 1 && ['banda', 'Toda la banda'],
         U.tiempos(c).length && ['ac', 'Acordes y bajo'],
       ].filter(Boolean);
     vis.pas = null;
@@ -623,11 +709,11 @@ const Practica = (() => {
     const ops = [
         ...op.filter(x => x[0] === 'par'),
         ...(op.some(x => x[0] === 'mel') ? partes() : []),
-        ...op.filter(x => x[0] === 'ac'),
+        ...op.filter(x => ['guia', 'banda', 'ac'].includes(x[0])),
       ],
       act = vis.hoja === 'mel' ? vis.parte : vis.hoja,
       n = Arreglo.nombre(vis.parte);
-    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${vis.hoja === 'mel' ? `<button data-p="facil" aria-pressed="${F.facil}">Simple</button>` : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}Descargar PDF</button><button data-p="baja">MusicXML</button>${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${/mel|guia|banda/.test(vis.hoja) ? nivel() : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}Descargar PDF</button><button data-p="baja">MusicXML</button>${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
     if (vis.hoja === 'mel') sugiere();
     let hora;
     if (vis.hoja === 'par') {
@@ -641,15 +727,38 @@ const Practica = (() => {
           o,
           k: kk,
           bpm: c.bpm,
-          ac: acordes().map(e => ({ t: e.t, a: { ...M.mover(e.a, tr), b: null } })),
+          ac: acordes().map(e => ({ t: e.t, a: M.mover(e.a, tr) })),
           ev: con ? ev : null,
           ins: con ? U.instr() : null,
           tr: con ? I().tr || 0 : 0,
-          pal: con && /voz|lead/.test(vis.parte) ? o.pal : [],
+          pal: !con || /voz|lead/.test(vis.parte) ? o.pal : [],
           marcas: U.mapa(c),
           fin: U.fin(c),
           lat: U.P.lat,
           parte: con ? vis.parte : null,
+          detalle: !F.facil,
+          varias:
+            vis.hoja === 'guia' || vis.hoja === 'banda'
+              ? (R, arm) => {
+                  const de = (p, ins, d = 0) =>
+                    Arreglo.para(
+                      oidas(p).map(n => ({ ...n, m: n.m + d })),
+                      ins,
+                      R,
+                      F.facil,
+                      p,
+                    );
+                  if (vis.hoja === 'banda')
+                    return ban.map(([p, ins]) => ({ n: Arreglo.nombre(p), ev: de(p, ins), ins, letra: p === 'voz' }));
+                  return [
+                    { n: 'Voz', ev: de('voz', 'voz', tr), ins: 'voz', letra: 1 },
+                    {
+                      n: 'Ritmo',
+                      ritmo: Partitura.rasgueo(oidas('guitarra').length > 20 ? de('guitarra', 'guitarra') : null, R, arm),
+                    },
+                  ];
+                }
+              : null,
           fila: innerWidth > 1000 ? 4 : innerWidth > 600 ? 3 : 2,
         });
       xmlA = r.xml;
@@ -664,7 +773,9 @@ const Practica = (() => {
       pa.innerHTML = '<div></div>';
       const m = new opensheetmusicdisplay.OpenSheetMusicDisplay(pa.firstChild, {
         autoResize: false,
-        drawPartNames: false,
+        drawPartNames: vis.hoja === 'banda' || vis.hoja === 'guia',
+        drawPartAbbreviations: false,
+        drawMetronomeMarks: true,
         drawingParameters: 'compacttight',
         drawTitle: false,
         backend: 'svg',
@@ -714,7 +825,7 @@ const Practica = (() => {
     vis.ts = l.map(p => p.t);
     // nombre de cada parte, encima del compás donde empieza
     for (const x of U.mapa(c)) {
-      const p = l.find(q => q.t >= x.t - 0.4);
+      const p = l.reduce((a, q) => (Math.abs(q.t - x.t) < Math.abs(a.t - x.t) ? q : a), l[0]);
       if (!p) continue;
       const e = document.createElement('b');
       e.className = 'marcaP';
@@ -935,6 +1046,14 @@ const Practica = (() => {
       pinta();
     },
     aqui: b => ir(+b.dataset.t),
+    oculta: b => {
+      const p = b.dataset.k;
+      vis.oc.has(p) ? vis.oc.delete(p) : vis.oc.add(p);
+      F.oculta = [...vis.oc];
+      b.setAttribute('aria-pressed', !vis.oc.has(p));
+      vis.ht = null;
+    },
+    leeH: () => U.lee(),
     bucle: () => {
       if (buc) buc = null;
       else {
@@ -955,8 +1074,9 @@ const Practica = (() => {
       if (U.audio(c)) U.gira(c, dx);
       pinta();
     },
-    facil: () => {
-      F.facil = !F.facil;
+    facil: b => {
+      if (F.facil === !!b.dataset.v) return;
+      F.facil = !!b.dataset.v;
       vis = { hoja: vis.hoja, parte: vis.parte };
       pinta();
     },
@@ -967,8 +1087,10 @@ const Practica = (() => {
       await new Promise(f => setTimeout(f, 60));
       try {
         const mel = vis.hoja === 'mel',
-          tr = (I().tr || 0) - (mel ? cp : 0),
-          que = mel ? `${Arreglo.nombre(vis.parte)}, para ${I().n.toLowerCase()}` : vis.hoja === 'ac' ? 'Acordes y bajo' : '',
+          tr = vis.hoja === 'banda' ? 0 : (I().tr || 0) - (mel ? cp : 0),
+          que = mel
+            ? `${Arreglo.nombre(vis.parte)}, para ${I().n.toLowerCase()}`
+            : { ac: 'Acordes y bajo', guia: 'Voz y rasgueo', banda: 'Toda la banda' }[vis.hoja] || '',
           pdf = await Pdf.deXml({
             xml: xmlA,
             titulo: c.titulo,
@@ -984,7 +1106,7 @@ const Practica = (() => {
             hora: vis.hora,
             propia: vis.hoja !== 'par',
           });
-        U.descarga(pdf, `${c.titulo}${mel ? ' - ' + Arreglo.nombre(vis.parte) : ''}.pdf`);
+        U.descarga(pdf, `${c.titulo}${mel ? ' - ' + Arreglo.nombre(vis.parte) : que ? ' - ' + que : ''}.pdf`);
       } catch (e) {
         console.error(e);
         U.aviso('No se pudo crear el PDF. Prueba con MusicXML.', 6000);
@@ -1063,7 +1185,7 @@ const Practica = (() => {
       bot();
     }
     if (i === 'pHoja') {
-      if (v === 'par' || v === 'ac') vis.hoja = F.hoja = v;
+      if (['par', 'ac', 'guia', 'banda'].includes(v)) vis.hoja = F.hoja = v;
       else {
         vis.hoja = F.hoja = 'mel';
         vis.parte = F.parte = v;
@@ -1078,6 +1200,30 @@ const Practica = (() => {
       pinta();
     }
   });
+  // en la armonía: tocar un acorde del mapa lo hace sonar; arrastrar las notas recorre la canción
+  let arr = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.target.id === 'hM') {
+      const r = e.target.getBoundingClientRect(),
+        a = Lienzo.toque(r.width, e.clientX - r.left, e.clientY - r.top);
+      if (a) A.acorde(a);
+    }
+    if (e.target.id === 'hL') {
+      arr = { x: e.clientX, t, m: 0, w: e.target.clientWidth };
+      e.target.setPointerCapture(e.pointerId);
+    }
+  });
+  el.addEventListener('pointermove', e => {
+    if (!arr) return;
+    const d = e.clientX - arr.x;
+    arr.m = Math.max(arr.m, Math.abs(d));
+    if (arr.m > 8) ir(Math.max(0, Math.min(U.fin(c) - 0.1, arr.t - (d / arr.w) * Lienzo.seg(arr.w))));
+  });
+  el.addEventListener('pointerup', () => {
+    if (arr && arr.m <= 8) Z.anda();
+    arr = null;
+  });
+  el.addEventListener('pointercancel', () => (arr = null));
   el.addEventListener('pointerdown', e => {
     if (!vis.cv || e.target !== vis.cv) return;
     const r = vis.cv.getBoundingClientRect(),

@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet y recibe lo que se comparte desde otras apps.
-const V = 'mussc-v20';
+const V = 'mussc-v21';
 const BASE = [
   './',
   'app.html',
@@ -21,6 +21,9 @@ const BASE = [
     'oido',
     'video',
     'arreglo',
+    'armonia',
+    'lienzo',
+    'voz',
     'partitura',
     'pistas',
     'nube',

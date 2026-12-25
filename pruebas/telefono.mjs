@@ -383,6 +383,8 @@ const ensaya = async (p, foto) => {
   const d1 = await dibujada();
   await p.waitForTimeout(800);
   await foto('partitura');
+  await p.evaluate(() => document.querySelector('[data-p=tab][data-k=armonia]').click());
+  await p.waitForFunction(() => document.querySelector('#hT .hN') && document.querySelector('#hL').width > 100, null, { timeout: 20000 });
   await p.evaluate(() => document.querySelector('[data-p=cerrar]').click());
   await p.evaluate(() => {
     document.querySelector('#atril').hidden || document.querySelector('[data-a=salir]').click();

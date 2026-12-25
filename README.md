@@ -15,6 +15,8 @@ Es gratis y no pide cuenta.
 | <img src="img/web/atril.webp" alt="Letra con acordes encima y la postura del acorde al lado"> | <img src="img/web/practica.webp" alt="Compases con sus acordes y la letra debajo"> |
 | **Partitura con tablatura** | **Melodía para quena** |
 | <img src="img/web/partitura-guitarra.webp" alt="Partitura de guitarra con tablatura y cursor"> | <img src="img/web/melodia-quena.webp" alt="Agujeros de la quena que se tapan en cada nota"> |
+| **Armonía: notas, tensión y círculo de quintas** | **Calentamiento con la afinación en vivo** |
+| <img src="img/web/armonia.webp" alt="Notas de cada instrumento en colores y mapa de acordes"> | <img src="img/web/voz.webp" alt="Ejercicio de arpegio con la voz dibujada sobre las notas"> |
 | **Volumen de cada instrumento** | **Grupo y agenda** |
 | <img src="img/web/mezclador.webp" alt="Mezclador con una pista por instrumento"> | <img src="img/web/inicio.webp" alt="Próximo ensayo, repertorio e integrantes"> |
 
@@ -30,17 +32,32 @@ Las capturas muestran una canción de ejemplo.
 
 **Para ensayar**
 - Atril horizontal con la letra, el acorde que suena, el que sigue, el pulso y el compás.
+- Letra gigante: una estrofa por pantalla, del mayor tamaño que quepa, que cambia sola con la música.
+- Introducciones y solos por compases: dos acordes en un compás, una raya por pulso y `×3` cuando la frase se repite.
 - Ensayo en vivo: uno guía y los demás siguen la misma línea en su equipo.
 - Cambio de tono en los acordes y en el audio, y sugerencia del capo más fácil.
-- Repertorio, agenda de ensayos y calentamiento de voz según las canciones.
+- Repertorio y agenda de ensayos.
 
 **Para practicar**
 - Con la grabación o con metrónomo, más lento, repitiendo compases o esperando a que toques (micrófono o teclado MIDI).
 - Batería, bajo, guitarra, piano, voz y el resto por separado, cada uno con su volumen.
 - Guitarra, charango, bajo, piano, voz, quena, zampoña, saxo, trompeta y flauta.
 
+**Para cantar**
+- Registro medido con el micrófono y cuánto conviene subir o bajar cada canción.
+- Rutinas guiadas de 5, 10 y 20 minutos, y una para enfriar. Suben solo hasta donde llega tu voz.
+- 19 ejercicios sueltos de aire, registro, dicción, agilidad y afinación, más la frase más alta de tu canción.
+- Tu voz dibujada sobre las notas, con el porcentaje afinado al terminar.
+
+**Para entender la canción**
+- Cada nota en su altura y con su color, llena si es del acorde y hueca si va de paso.
+- Los acordes con su grado y su función: reposo, movimiento o tensión.
+- El recorrido de la canción en el círculo de quintas y qué notas comparte cada cambio.
+
 **Para leer**
 - Partitura de cada instrumento: tablatura para cuerdas, dos manos para piano, tubos para zampoña y melodía con letra.
+- Dos niveles: simple, o detallada con semicorcheas y la guitarra a dos voces.
+- Guía de voz con el rasgueo, y partitura de toda la banda.
 - Descarga en PDF tamaño A4 o en MusicXML. También lee MusicXML, MIDI y hojas de Word con acordes.
 
 ## Dónde funciona
@@ -79,6 +96,8 @@ flowchart LR
 | `js/arma.js` | Corta versos, compara repeticiones y arma la hoja |
 | `js/pistas.js`, `js/arreglo.js` | Pistas, mezclador y arreglo para cada instrumento |
 | `js/partitura.js`, `js/pdf.js`, `js/practica.js` | MusicXML, MIDI, PDF vectorial y práctica |
+| `js/armonia.js`, `js/lienzo.js` | Grados, funciones, repeticiones y el dibujo de la armonía |
+| `js/voz.js` | Rutinas de voz y afinación con el micrófono |
 | `js/datos.js` | Guardado en el equipo, registros firmados y conexión del grupo |
 | `js/nube.js`, `nube/` | Motor opcional en tu propia cuenta de Modal ([guía](nube/README.md)) |
 | `android/` | App Android; el análisis nativo está en `Oido.java` |
@@ -106,6 +125,8 @@ El flujo **Teléfono** de Actions instala el APK en un Android emulado y ensaya 
 
 - Lo que saca es un buen borrador. Acierta más con grabaciones claras y menos con mucha percusión o voces encima.
 - Quena, zampoña, charango y violín salen juntos en «Otros».
+- La partitura no lleva matices ni articulaciones: no se inventan los que no se pueden medir.
+- La afinación se mide mejor con audífonos. Con parlante, la guía se calla mientras cantas.
 - La batería se oye por separado, pero no se escribe.
 
 ## Autor y derechos

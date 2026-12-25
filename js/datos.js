@@ -195,6 +195,7 @@ const D = (() => {
     cambio = fn;
     quien = alQuien;
     S.rango = LS.get('rango');
+    S.voz = LS.get('voz') || [];
     for (const [k, c] of Object.entries((await lee('canciones')) || {})) S.mias[k] = { ls: [], ...c, id: k };
     for (const e of lista()) {
       regs[e.id] = (await lee('g:' + e.id)) || {};
@@ -300,6 +301,11 @@ const D = (() => {
       S.rango = r;
       LS.set('rango', r);
     },
+    // días en que se entrenó la voz: solo en este equipo
+    vozDia = x => {
+      S.voz = [...(S.voz || []), x].slice(-200);
+      LS.set('voz', S.voz);
+    },
     mem = {};
   const audio = {
     async pon(id, b) {
@@ -342,6 +348,7 @@ const D = (() => {
     codigo,
     vivo,
     rango,
+    vozDia,
     audio,
     busca: id => S.mias[id] || S.grupo[id],
     id: () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6),

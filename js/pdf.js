@@ -149,9 +149,11 @@ const Pdf = (() => {
     const tubos = propia && /<lyric number="2"/.test(xml);
     if (propia) {
       let k = 0;
-      xml = xml
-        .replace(/<print new-system="yes"\/>/g, '')
-        .replace(/<measure [^>]*>/g, x => (k && k % (tubos ? 3 : 4) === 0 ? x + '<print new-system="yes"/>' : x) + (k++, ''));
+      xml = xml.replace(/<print new-system="yes"\/>/g, '').replace(/<part id=|<measure [^>]*>/g, x => {
+        if (x[1] === 'p') k = 0;
+        else if (k++ && (k - 1) % (tubos ? 3 : 4) === 0) return x + '<print new-system="yes"/>';
+        return x;
+      });
     }
     const caja = document.createElement('div');
     caja.style.cssText = 'position:fixed;left:-3000px;top:0;width:794px;background:#fff';
@@ -163,7 +165,8 @@ const Pdf = (() => {
         pageFormat: 'A4_P',
         drawingParameters: 'compacttight',
         drawTitle: true,
-        drawPartNames: false,
+        drawPartNames: /<score-part id="P2"/.test(xml),
+        drawPartAbbreviations: false,
         autoBeam: true,
         followCursor: false,
         newSystemFromXML: propia,
