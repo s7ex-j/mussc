@@ -440,7 +440,10 @@ const ensaya = async (p, foto) => {
       adb('shell', 'uiautomator dump /sdcard/v.xml');
       const x = String(adb('shell', 'cat /sdcard/v.xml')),
         b = /text="(?:SAVE|Save|GUARDAR|Guardar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(x);
-      if (b) {
+      // el emulador, sin memoria, a veces tapa la pantalla con un aviso de otra app
+      const w = /text="(?:Wait|Esperar)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(x);
+      if (w) adb('shell', `input tap ${(+w[1] + +w[3]) / 2} ${(+w[2] + +w[4]) / 2}`);
+      else if (b) {
         writeFileSync('capturas/8-telefono-guardar.png', adb('exec-out', 'screencap', '-p'));
         adb('shell', `input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`);
         await new Promise(r => setTimeout(r, 2500));
