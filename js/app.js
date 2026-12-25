@@ -124,15 +124,28 @@
       ? `<button class="ac g${M.grado(a, tonoC(c))}${x.d ? ' d' : ''}" data-a="acorde" data-l="${i}" data-c="${j}">${esc(txt(c, a))}</button>`
       : '';
   };
-  function linea(c, l, i) {
+  // r: la fila de M.pliega cuando la línea vale por varias pasadas; sus rayas dicen cuántas
+  function linea(c, l, i, r) {
     if (l.s) return `<h3>${esc(l.s)}</h3>`;
-    let rep = '';
-    if (!M.soloAcordes(l)) {
-      const a = /^\s*\/{2,4}\s*/.exec(l.x)?.[0].length || 0,
-        z = /\s*(\/{2,4})\s*$/.exec(l.x.slice(a));
-      if (z) rep = `<em class="rep" title="Se repite">×${z[1].length}</em>`;
-      if (a || z)
-        l = { ...l, x: l.x.slice(a, z ? a + z.index : undefined), c: (l.c || []).map(x => ({ ...x, p: Math.max(0, x.p - a) })) };
+    let rep = '',
+      abre = '';
+    const w = M.rayas(l.x),
+      is = `data-i="${i}" data-is="${[...new Set(r?.i || [i])].join(' ')}"`;
+    if (M.soloAcordes(l)) {
+      const n = /[(\[]?\s*[xX×]\s*(\d+)\s*[)\]]?\s*$/.exec(l.x),
+        v = (n ? +n[1] : w.a && w.z ? w.a : 1) * (r?.v || 1);
+      if (v > 1) rep = `<b class="rep" title="Se toca ${v} veces">×${v}</b>`;
+      if (n) l = { ...l, x: l.x.slice(0, n.index) };
+    } else {
+      r ||= { a: w.a, z: w.z };
+      const q = Math.max(r.a, r.z),
+        ra = (n, k) =>
+          n
+            ? `<em class="rep ${k}" title="Lo que va entre estas rayas se canta ${q} veces">${n > 4 ? (k === 'ab' ? '//' : `// ×${n}`) : '/'.repeat(n)}</em>`
+            : '';
+      abre = ra(r.a, 'ab');
+      rep = ra(r.z, 'ci');
+      if (w.a || w.z) l = { ...l, x: w.x, c: (l.c || []).map(x => ({ ...x, p: Math.max(0, x.p - w.n) })) };
     }
     const cs = (l.c || []).map((x, j) => {
         let p = x.p;
@@ -147,17 +160,17 @@
         o += esc(l.x.slice(k, x.p)) + chip(c, x, i, x.j);
         k = x.p;
       }
-      return `<div class="${cls} sa" data-i="${i}">${o.replace(/^\s*(intro|instr(umental)?|solo|final|puente)\.?\s*:\s*/i, '')}${esc(l.x.slice(k))}</div>`;
+      return `<div class="${cls} sa" ${is}>${o.replace(/^\s*(intro|instr(umental)?|solo|final|puente)\.?\s*:\s*/i, '')}${esc(l.x.slice(k))}${rep}</div>`;
     }
-    if (!cs.length && !l.x.trim()) return `<div class="${cls} sinc" data-i="${i}">${esc(l.x) || '&nbsp;'}${rep}</div>`;
+    if (!cs.length && !l.x.trim()) return `<div class="${cls} sinc" ${is}>${abre}${esc(l.x) || '&nbsp;'}${rep}</div>`;
     const pal = [...l.x.matchAll(/\s*\S+\s*/g)].map(m => [m.index, m.index + m[0].length]);
     if (!pal.length) pal.push([0, 0]);
     pal[0][0] = 0;
     pal[pal.length - 1][1] = Infinity;
     return (
-      `<div class="${cls}" data-i="${i}">` +
+      `<div class="${cls}" ${is}>` +
       pal
-        .map(([a, b]) => {
+        .map(([a, b], n) => {
           const q = cs.filter(x => x.p >= a && x.p < b),
             co = [...new Set([a, ...q.map(x => Math.min(x.p, l.x.length))])].sort((x, y) => x - y);
           const lib = p => {
@@ -165,7 +178,9 @@
               n = cs.find(x => x.p > p);
             return z.length && (!n || n.p - p > 7);
           };
+          const ju = (abre && !n) || (rep && n === pal.length - 1); // las rayas no se separan de su palabra
           return (
+            (ju ? `<span class="ju">${n ? '' : abre}` : '') +
             (l.dl?.includes(a + /^\s*/.exec(l.x.slice(a))[0].length)
               ? `<span class="pl du" data-a="dudosa" data-i="${i}" data-p="${a}" title="No se oyó claro: tócala para corregirla">`
               : '<span class="pl">') +
@@ -175,11 +190,11 @@
                 return `<span class="sg">${z.length ? `<span${lib(p) ? ' class="lb"' : ''}>${z.map(x => chip(c, x, i, x.j)).join('')}</span>` : ''}<span>${esc(l.x.slice(p, Math.min(co[k + 1] ?? b, l.x.length)))}</span></span>`;
               })
               .join('') +
-            '</span>'
+            '</span>' +
+            (ju ? `${n === pal.length - 1 ? rep : ''}</span>` : '')
           );
         })
         .join('') +
-      rep +
       '</div>'
     );
   }
@@ -201,15 +216,32 @@
         return;
       }
       if (!l.x && !l.c?.length) return cierra();
+      const v = M.veces(l),
+        u = b?.l.length ? b : bs[bs.length - 1];
+      if (v && u) {
+        u.v = (u.v || 1) * v;
+        cierra();
+        return;
+      }
       const ins = M.soloAcordes(l),
-        ab = /^\s*\/\//.test(l.x);
+        ra = M.rayas(l.x),
+        ab = !ins && ra.a && !ra.z;
       if (b && b.s == null && ((b.ins !== undefined && b.ins !== ins) || (ab && b.l.length))) cierra();
       b ||= { l: [] };
       b.ins = ins;
       b.l.push(i);
-      if (!ins && /\S\s*\/{2,4}\s*$/.test(l.x)) cierra();
+      if (!ins && b.s == null && ra.z && !ra.a) cierra();
     });
     cierra();
+    // dos estrofas iguales seguidas son una sola que se repite
+    for (let i = 1, u; i < bs.length; i++) {
+      const p = bs[i - 1],
+        q = bs[i];
+      u = u?.b === p ? u : { b: p, l: p.l.slice() };
+      if (p.ins || q.ins || p.v !== q.v || (q.n && q.n !== p.n) || !M.iguales(c.ls, u.l, q.l)) continue;
+      p.l.push(...q.l);
+      bs.splice(i--, 1);
+    }
     const k = x => x.l.map(i => c.ls[i].x.toLowerCase().replace(/[^\p{L}]/gu, '')).join(),
       ks = bs.map(x => (x.ins ? '' : k(x)));
     let e = 0;
@@ -254,12 +286,26 @@
     out.forEach((x, i) => (x.z = out[i + 1]?.t ?? fin));
     return (o.mapa = out);
   }
+  // Filas de una estrofa con lo repetido escrito una sola vez. Al marcar o corregir se ve cada pasada
+  const renglones = (c, b) => {
+    if (marca || corr) return { n: 1, cop: 1, f: b.l.map(i => ({ i: [i] })) };
+    const p = M.pliega(c.ls, b.l);
+    return { ...p, n: p.n * (b.v || 1) };
+  };
+  const copias = (c, i) => {
+    const { bs, de } = partes(c),
+      b = bs[de[i]];
+    return (b && !b.ins && renglones(c, b).f.find(r => r.i.includes(i))?.i) || [i];
+  };
+  const porN = (n, b) =>
+    n > 1 ? `<b class="vez tod" data-n="${n}" data-b="${b}" title="Toda la estrofa se canta ${n} veces">×${n}</b>` : '';
   const hoja = c => {
     const { bs } = partes(c);
     return `<div class="hoja">${bs
       .map((b, n) => {
-        const q = b.ins && !marca && cuadro(c, n);
-        return `<section class="parte${b.ins ? ' ins' : ''}"><h3>${esc(b.n)}</h3><div>${q || b.l.map(i => linea(c, c.ls[i], i)).join('')}</div></section>`;
+        const q = b.ins && !marca && (cuadro(c, n) || aMano(c, b)),
+          p = !b.ins && renglones(c, b);
+        return `<section class="parte${b.ins ? ' ins' : ''}"><h3>${esc(b.n)}</h3><div>${q || (p ? p.f.map(r => linea(c, c.ls[r.i[0]], r.i[0], r.a == null ? null : r)).join('') + porN(p.n, n) : b.l.map(i => linea(c, c.ls[i], i)).join(''))}</div></section>`;
       })
       .join('')}</div>`;
   };
@@ -303,13 +349,50 @@
       });
     }
     if (!ms.length || !ms.some(m => m.s)) return '';
+    // el detector puede adelantar un acorde un pulso: para comparar compases vale qué acordes hay y en qué orden
+    return dibuja(c, ms, Armonia.dobla(ms.map(m => m.s)), o.comp);
+  }
+  // Los compases que alguien escribió con | / % y ×3 se ven igual que los que saca la app
+  function aMano(c, b) {
+    const cs = M.barras(c.ls, b.l, c.det?.compas || 4);
+    const h = cs
+      .map(x => {
+        if (!x.gs) {
+          // la misma fila de acordes varias veces seguidas también se escribe una vez
+          const f = [],
+            ig = i => c.ls[i].x.trim() + c.ls[i].c.map(y => y.c).join(' ');
+          for (const i of x.is) {
+            const u = f[f.length - 1];
+            if (u && ig(u.i[0]) === ig(i)) u.v = u.i.push(i);
+            else f.push({ i: [i], v: 1 });
+          }
+          return f.map(r => linea(c, c.ls[r.i[0]], r.i[0], r)).join('');
+        }
+        const ms = [],
+          gs = [];
+        for (const g of x.gs) {
+          const a = ms.length;
+          for (const m of g.ms) {
+            const ps = m.ps.map(p => p && { e: { ...p, x: c.ls[p.i].c[p.j] }, s: c.ls[p.i].c[p.j].c });
+            ms.push({ ps, pc: m.pc, s: ps.map(p => p?.s || '/').join(' ') });
+          }
+          if (g.n > 1) gs.push({ a, l: g.ms.length, n: g.n, fijo: 1 });
+          else gs.push(...Armonia.dobla(ms.slice(a).map(m => m.s)).map(d => ({ ...d, a: d.a + a })));
+        }
+        return `<div class="ln amano" data-i="${x.is[0]}" data-is="${x.is.join(' ')}">${dibuja(c, ms, gs)}</div>`;
+      })
+      .join('');
+    return h + (b.v > 1 ? porN(b.v, -1) : '');
+  }
+  // ms: compases con sus pulsos. gs: qué tramos se repiten (fijo: vienen escritos una sola vez)
+  function dibuja(c, ms, gs, comp) {
     const cel = (l, igual) => {
       const m = l[0],
-        ks = `data-k="${l.map(x => x.k).join(' ')}"`,
+        ks = m.k == null ? '' : `data-k="${l.map(x => x.k).join(' ')}"`,
         n = m.ps.filter(Boolean).length;
       if (igual) return `<div class="cmp" ${ks}><em class="pc" title="Igual que el compás anterior">%</em></div>`;
       // el acorde ocupa el doble que una raya, para que se lea grande
-      return `<div class="cmp" style="--comp:${o.comp + n}" ${ks}>${m.ps
+      return `<div class="cmp" style="--comp:${(comp || m.ps.length) + n}" ${ks}>${m.ps
         .map(p => {
           const a = p && M.leer(p.s);
           return a
@@ -319,22 +402,26 @@
         .join('')}</div>`;
     };
     // con nombres largos caben menos compases por fila
-    const mx = ms.some(m => m.ps.reduce((q, p) => q + (p ? txt(c, M.leer(p.s) || { r: 0, q: '' }).length : 0), 0) > 8) ? 2 : 4;
-    // el detector puede adelantar un acorde un pulso: para comparar compases vale qué acordes hay y en qué orden
-    return `<div class="cua">${Armonia.dobla(ms.map(m => m.s))
+    const mx =
+      ms.some(m => m.ps.reduce((q, p) => q + (p ? txt(c, M.leer(p.s) || { r: 0, q: '' }).length : 0), 0) > 8) ||
+      gs.every(g => g.l <= 2) ||
+      (P.gig && !atril.hidden && gs.reduce((q, g) => q + g.l, 0) <= 4)
+        ? 2
+        : 4;
+    return `<div class="cua">${gs
       .map(g => {
         let u = null;
         const h = Array.from({ length: g.l }, (_, i) => {
-          const l = Array.from({ length: g.n }, (_, v) => ms[g.a + v * g.l + i]),
+          const l = Array.from({ length: g.n }, (_, v) => ms[g.a + (g.fijo ? 0 : v * g.l) + i]),
             // de las vueltas, se escribe la forma más frecuente
             f = x => x.ps.map(p => (p ? p.s : '/')).join(),
             mj = l.reduce((a, x) => (l.filter(y => f(y) === f(x)).length > l.filter(y => f(y) === f(a)).length ? x : a), l[0]),
             solo = mj.ps.filter(Boolean).length === 1,
-            ig = i % mx && solo && f(mj) === u;
+            ig = mj.pc || (i % mx && solo && f(mj) === u);
           u = f(mj);
           return cel([mj, ...l.filter(x => x !== mj)], ig);
         }).join('');
-        return `<div class="gru${g.n > 1 ? ' rp' : ''}" style="--mx:${mx};--c:${Math.min(mx, g.l)}" data-ks="${Array.from({ length: g.n }, (_, v) => ms[g.a + v * g.l].k).join(' ')}">${h}${g.n > 1 ? `<b class="vez" title="Se toca ${g.n} veces" data-n="${g.n}">×${g.n}</b>` : ''}</div>`;
+        return `<div class="gru${g.n > 1 ? ' rp' : ''}" style="--mx:${mx};--c:${Math.min(mx, g.l)}" data-ks="${g.fijo ? '' : Array.from({ length: g.n }, (_, v) => ms[g.a + v * g.l].k ?? '').join(' ')}">${h}${g.n > 1 ? `<b class="vez" title="Se toca ${g.n} veces" data-n="${g.n}">×${g.n}</b>` : ''}</div>`;
       })
       .join('')}</div>`;
   }
@@ -648,12 +735,13 @@
       esc0.w = o.pal.filter(x => x.k === n);
       esc0.n = -1;
       z.querySelectorAll('.dicha').forEach(x => x.classList.remove('dicha'));
-      if (P.vista !== 'compases' || !atril.hidden) sigue(z.querySelector(`.hoja .ln[data-i="${li}"]`));
+      if (P.vista !== 'compases' || !atril.hidden) sigue(z.querySelector(`.hoja .ln[data-is~="${li}"]`));
+      vueltas(c, z, n);
     }
     const n = (esc0.w || []).filter(x => x.t <= p + 0.05).length;
     if (n !== esc0.n) {
       esc0.n = n;
-      z.querySelectorAll(`.hoja .ln[data-i="${li}"] .pl`).forEach((x, i) => x.classList.toggle('dicha', i < n));
+      z.querySelectorAll(`.hoja .ln[data-is~="${li}"] .pl`).forEach((x, i) => x.classList.toggle('dicha', i < n));
     }
     const mp = mapa(c);
     let q = -1;
@@ -670,6 +758,27 @@
     const x = mp[q],
       cb = q >= 0 && document.querySelectorAll('.secc')[q]?.querySelector('i');
     if (cb) cb.style.width = Math.min(100, (100 * (p - x.t)) / Math.max(0.1, x.z - x.t)) + '%';
+  }
+  // En qué vuelta va la estrofa que se repite entera. k: lugar en la lista de líneas que suenan
+  function vueltas(c, z, k) {
+    const L = linT(c),
+      { bs, de } = partes(c),
+      n = de[L[k]?.i],
+      en = x => x && de[x.i] === n;
+    z.querySelectorAll('.vez.tod').forEach(e => {
+      let t = '×' + e.dataset.n;
+      if (R.toca && k >= 0 && +e.dataset.b === n) {
+        const r = renglones(c, bs[n]).f[0].i;
+        let a = k,
+          f = k;
+        while (en(L[a - 1])) a--;
+        while (en(L[f + 1])) f++;
+        const cu = (p, q) => L.slice(p, q + 1).filter(x => r.includes(x.i)).length,
+          por = cu(a, f) / +e.dataset.n;
+        if (por >= 1 && por % 1 === 0) t = `${Math.max(1, Math.ceil(cu(a, k) / por))} de ${e.dataset.n}`;
+      }
+      e.textContent = t;
+    });
   }
   // Compás que suena en las partes sin letra, y en qué vuelta va
   function marcaCua(o, ku, en) {
@@ -722,10 +831,22 @@
         l.push({ ...v, t: l.length ? v.l[0].t : 0, nom: b.n, ins: 1 });
         continue;
       }
-      // en trozos parejos: 5 líneas de a 4 son 3 y 2, no 4 y 1
-      const k = Math.ceil(v.l.length / P.gl),
-        q = Math.ceil(v.l.length / k);
-      for (let i = 0; i < v.l.length; i += q) l.push({ n: v.n, l: v.l.slice(i, i + q), t: l.length ? v.l[i].t : 0, nom: b.n });
+      const u = M.pliega(
+          c.ls,
+          v.l.map(x => x.i),
+          { k: 1, marcas: !c.al },
+        ),
+        n = u.n * (L.length ? 1 : b.v || 1),
+        // en trozos parejos: 5 líneas de a 4 son 3 y 2, no 4 y 1
+        k = Math.ceil(u.f.length / P.gl),
+        q = Math.ceil(u.f.length / k),
+        // si la estrofa cabe en una pantalla se queda quieta y se repite; si no, vuelven sus pantallas
+        vs2 = k > 1 ? u.cop : 1;
+      for (let w = 0; w < vs2; w++)
+        for (let i = 0; i < u.f.length; i += q) {
+          const fs = u.f.slice(i, i + q).map(r => ({ i: r.i[0], r, t: v.l[r.q[(w * r.q.length) / vs2]].t }));
+          l.push({ n: v.n, l: fs, t: l.length ? fs[0].t : 0, nom: b.n, x: n, w: vs2 > 1 ? w + 1 : 0 });
+        }
     }
     PG.set(c.ls, { cl, l });
     return l;
@@ -739,7 +860,7 @@
     if (!g || !h) return;
     const sg = l[k + 1],
       sl = sg && !sg.ins && c.ls[sg.l[0].i].x.replace(/\/{2,}/g, '').trim();
-    h.innerHTML = `<div class="hoja gig${g.ins ? ' gi' : ''}"><header><b>${esc(g.nom)}</b><span>Pantalla ${k + 1} de ${l.length}</span></header><div class="gc"><div>${(g.ins && cuadro(c, g.n, g.l[0].t)) || g.l.map(x => linea(c, c.ls[x.i], x.i)).join('')}</div></div><footer>${sg ? `Sigue ${sl ? `<b>${esc(sl)}</b>` : `<b>${esc(sg.nom)}</b>`}` : 'Última parte'}</footer></div>`;
+    h.innerHTML = `<div class="hoja gig${g.ins ? ' gi' : ''}"><header><b>${esc(g.nom)}</b><span>Pantalla ${k + 1} de ${l.length}</span>${g.w ? `<b class="vez">Vuelta ${g.w} de ${g.x}</b>` : porN(g.x || 1, g.n)}</header><div class="gc"><div>${(g.ins && (cuadro(c, g.n, g.l[0].t) || aMano(c, partes(c).bs[g.n]))) || g.l.map(x => linea(c, c.ls[x.i], x.i, x.r)).join('')}</div></div><footer>${sg ? `Sigue ${sl ? `<b>${esc(sl)}</b>` : `<b>${esc(sg.nom)}</b>`}` : 'Última parte'}</footer></div>`;
     ajustaG();
   }
   function ajustaG() {
@@ -1191,7 +1312,7 @@
       else
         k = Math.max(
           0,
-          l.findIndex(g => g.l.some(x => x.i === li)),
+          l.findIndex(g => g.l.some(x => (x.r?.i || [x.i]).includes(li))),
         );
       if (k !== pagA || !$('#ahoja .gig')) {
         pagina(c, k);
@@ -1209,10 +1330,13 @@
       R.linea = li;
       for (const z of [vista, atril]) {
         z.querySelectorAll('.ln.ya,.ac.on').forEach(e => e.classList.remove('ya', 'on'));
-        const e = li >= 0 && z.querySelector(`.hoja .ln[data-i="${li}"]`);
+        const e = li >= 0 && z.querySelector(`.hoja .ln[data-is~="${li}"]`);
         if (e && (z === atril || c.id === rutaId())) {
           e.classList.add('ya');
-          if (ch) z.querySelectorAll(`.ac[data-l="${ch.i}"][data-c="${ch.j}"]`).forEach(q => q.classList.add('on'));
+          if (ch)
+            z.querySelectorAll(
+              `.ln[data-is~="${ch.i}"]:not(.amano) .ac[data-c="${ch.j}"],.cmp .ac[data-l="${ch.i}"][data-c="${ch.j}"]`,
+            ).forEach(q => q.classList.add('on'));
           if (mv && z === atril && !atril.hidden)
             e.scrollIntoView({
               block: innerWidth > innerHeight ? 'start' : 'center',
@@ -1598,7 +1722,7 @@
     editor() {
       const b = bor;
       return `<h1>${b.id ? 'Editar' : 'Nueva canción'}</h1><form id="fEd" class="pila" style="margin-top:20px"><div class="campos"><label>Título<input id="eT" required value="${esc(b.titulo)}"></label><label>Artista<input id="eA" value="${esc(b.artista)}"></label><label>Tono de la hoja<input id="eK" placeholder="Lo calculo si lo dejas vacío" value="${esc(b.tono)}"></label><label>Enlace (YouTube, TikTok)<input id="eL" type="url" placeholder="https://youtu.be/…" value="${esc(b.enlace)}"></label><label>Pulsos por minuto<input id="eB" inputmode="numeric" value="${esc(b.bpm)}"></label><label>Nota más grave de la voz<select id="eV1">${notasOp(b.v1)}</select></label><label>Nota más aguda de la voz<select id="eV2">${notasOp(b.v2)}</select></label></div>
-    <label>Hoja<textarea id="eH" spellcheck="false" placeholder="[Em]Escribe la letra con el [G]acorde entre corchetes&#10;&#10;También puedes pegar una hoja con los acordes encima de la letra.">${esc(b.hoja)}</textarea></label><p class="sua">Un acorde va entre corchetes justo antes de la sílaba donde cambia. Una línea que empieza con # es el nombre de una parte: # Coro.</p><div class="fila"><button class="f">Guardar canción</button><button type="button" data-a="cancelar">Cancelar</button></div></form>`;
+    <label>Hoja<textarea id="eH" spellcheck="false" placeholder="[Em]Escribe la letra con el [G]acorde entre corchetes&#10;&#10;También puedes pegar una hoja con los acordes encima de la letra.">${esc(b.hoja)}</textarea></label><p class="sua">Un acorde va entre corchetes justo antes de la sílaba donde cambia. Una línea que empieza con # es el nombre de una parte: # Coro.</p><p class="sua">Para no copiar lo que se repite: <code>// frase //</code> si la frase va dos veces, y <code>x2</code> debajo si va toda la estrofa. Sin letra, los compases se escriben <code>| Em / Bm / | % | x3</code>. <button type="button" class="l" data-a="signos">Ver todos los signos</button></p><div class="fila"><button class="f">Guardar canción</button><button type="button" data-a="cancelar">Cancelar</button></div></form>`;
     },
     grupo() {
       const b = bor;
@@ -1646,7 +1770,7 @@
         `<button type="button" role="switch" aria-checked="${!!on}" class="sw" data-a="${a}"><span>${t}${d ? `<small>${d}</small>` : ''}</span><i></i></button>`,
       dos = (a, on, x, y, t) =>
         `<div class="sw"><span>${t}</span><div class="segm">${[x, y].map((n, i) => `<button type="button" data-a="${a}" data-v="${i}" aria-pressed="${!!on === !!i}">${n}</button>`).join('')}</div></div>`;
-    return `${tp ? `<h3>Pulso</h3>${sw('metro', P.metro, 'Metrónomo')}${sw('cuenta', P.cuenta, 'Contar antes de empezar')}` : ''}<h3>Acordes</h3>${sw('simple', P.simple, 'Acordes simples', 'Gmaj7 se muestra como G')}${dos('lat', P.lat, 'C D E', 'Do Re Mi', 'Nombres')}<h3>Pantalla</h3>${dos('claro', P.noche, 'Clara', 'Oscura', 'Hoja')}${sw('gig', P.gig, 'Letra gigante', 'En el atril, una estrofa por pantalla')}${at ? `<div class="sw"><span>Tamaño de la letra</span><div class="fila"><button type="button" class="red" data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button type="button" class="red" data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div></div>` : ''}${at && !unido ? `<button type="button" class="sw" data-a="ajuste"><span>Desfase de la letra<small>${P.ajuste ? `${Math.abs(P.ajuste).toFixed(1)} s ${P.ajuste > 0 ? 'después' : 'antes'}` : 'Para parlantes Bluetooth'}</small></span>${ic('chevron-right')}</button>` : ''}`;
+    return `${tp ? `<h3>Pulso</h3>${sw('metro', P.metro, 'Metrónomo')}${sw('cuenta', P.cuenta, 'Contar antes de empezar')}` : ''}<h3>Acordes</h3>${sw('simple', P.simple, 'Acordes simples', 'Gmaj7 se muestra como G')}${dos('lat', P.lat, 'C D E', 'Do Re Mi', 'Nombres')}<h3>Pantalla</h3>${dos('claro', P.noche, 'Clara', 'Oscura', 'Hoja')}${sw('gig', P.gig, 'Letra gigante', 'En el atril, una estrofa por pantalla')}<button type="button" class="sw" data-a="signos"><span>Cómo leer la hoja<small>Qué significan / % // y ×2</small></span>${ic('chevron-right')}</button>${at ? `<div class="sw"><span>Tamaño de la letra</span><div class="fila"><button type="button" class="red" data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button type="button" class="red" data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div></div>` : ''}${at && !unido ? `<button type="button" class="sw" data-a="ajuste"><span>Desfase de la letra<small>${P.ajuste ? `${Math.abs(P.ajuste).toFixed(1)} s ${P.ajuste > 0 ? 'después' : 'antes'}` : 'Para parlantes Bluetooth'}</small></span>${ic('chevron-right')}</button>` : ''}`;
   }
   const dlgAj = () =>
     (dlg.innerHTML = `<div class="fila"><h2 class="cr">Ajustes</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="ajd">${ajustesH(rejilla(cancion(R.id)).t.length > 0, 1)}</div>`);
@@ -2690,11 +2814,14 @@
       if (!['uno', 'todos', 'ok', 'quita'].includes(r)) return;
       anota(c);
       const n = M.escribir(M.mover({ r: +$('#dR').value, q: $('#dQ').value, b: null }, -giro(c)), M.usaBem(tonoC(c))),
-        viejo = x.c;
-      if (r === 'uno') {
-        x.c = n;
-        delete x.d;
-      } else if (r === 'todos')
+        viejo = x.c,
+        is = copias(c, i).filter(q => c.ls[q].c?.[j]?.c === viejo); // lo que se ve una vez se cambia en todas sus pasadas
+      if (r === 'uno')
+        for (const q of is) {
+          c.ls[q].c[j].c = n;
+          delete c.ls[q].c[j].d;
+        }
+      else if (r === 'todos')
         c.ls.forEach(l =>
           (l.c || []).forEach(y => {
             if (y.c === viejo) {
@@ -2703,13 +2830,15 @@
             }
           }),
         );
-      else if (r === 'ok') delete x.d;
+      else if (r === 'ok') is.forEach(q => delete c.ls[q].c[j].d);
       else {
-        c.ls[i].c.splice(j, 1);
+        is.forEach(q => c.ls[q].c.splice(j, 1));
         if (c.al)
           c.al = {
             ...c.al,
-            ac: c.al.ac.filter(e => e.i !== i || e.j !== j).map(e => (e.i === i && e.j > j ? { ...e, j: e.j - 1 } : e)),
+            ac: c.al.ac
+              .filter(e => !is.includes(e.i) || e.j !== j)
+              .map(e => (is.includes(e.i) && e.j > j ? { ...e, j: e.j - 1 } : e)),
           };
       }
       c.ls = c.ls.slice();
@@ -3031,10 +3160,41 @@
       dlg.showModal();
     },
     separar: () => pideSeparar(actual()),
+    // Los ejemplos se dibujan con el mismo código que la hoja: si cambia uno, cambia el otro
+    signos: () => {
+      const v = (t, d) => {
+          const c = { id: '_', ls: M.deHoja(t), tono: 'Em' };
+          return `<li><div class="papel" inert>${hoja(c)}</div><p>${d}</p><pre>${esc(t)}</pre></li>`;
+        },
+        x = [marca, corr];
+      marca = null;
+      corr = false;
+      dlg.onclose = null;
+      dlg.innerHTML = `<div class="fila"><h2 class="cr">Cómo leer la hoja</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p>Debajo de cada ejemplo está cómo se escribe en el editor. Lo que la app detecta sola sale con los mismos signos.</p><h3>Sin letra: intros y solos</h3><ul class="lee sig">${
+        v(
+          '| Em / / / | C / G / |',
+          '<b>Cada cuadro es un compás y cada raya, un pulso</b>La raya dice que el acorde sigue sonando. En el segundo cuadro hay dos acordes de dos pulsos.',
+        ) +
+        v('| Em / / / | % |', '<b>% repite el compás anterior</b>Tocas otra vez lo mismo.') +
+        v('||: Em | C / G / :|| x3', '<b>×3 repite lo que está entre los puntos</b>Se toca tres veces en total.')
+      }</ul><h3>Con letra</h3><ul class="lee sig">${
+        v(
+          '// [Em]Sale la luna //\n// [G]Vuelve la mar //',
+          '<b>// frase // se canta dos veces</b>Primero una frase dos veces, después la otra. Con tres rayas, tres veces.',
+        ) +
+        v(
+          '[Em]Sale la luna\n[G]Vuelve la mar\nx2',
+          '<b>×2 abajo a la derecha repite toda la estrofa</b>Cantas las dos frases y vuelves a empezar.',
+        )
+      }</ul>`;
+      [marca, corr] = x;
+      if (!dlg.open) dlg.showModal();
+      dlg.scrollTop = 0;
+    },
     nube: () => {
       const n = Nube.da();
       dlg.onclose = null;
-      dlg.innerHTML = `<form class="pila" id="fNu"><div class="fila"><h2 class="cr">Motor en la nube</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p>Opcional. Una tarjeta gráfica en tu propia cuenta de Modal separa los instrumentos y escribe sus notas con un modelo más exacto. Si lo activas, la canción que analices se envía a esa cuenta.</p><p><a href="https://github.com/s7ex-j/mussc/tree/main/nube" target="_blank" rel="noopener">Cómo instalarlo</a></p><label>Dirección<input id="nuU" type="url" placeholder="https://….modal.run" value="${esc(n?.url || '')}" autocomplete="off"></label><label>Llave<input id="nuL" type="password" value="${esc(n?.llave || '')}" autocomplete="off"></label><p id="nuE" role="status" class="sua">Se guardan solo en este equipo.</p><div class="fila"><button class="f">Probar y guardar</button>${n ? '<button type="button" data-a="sinNube">Dejar de usarlo</button>' : ''}</div></form>`;
+      dlg.innerHTML = `<form class="pila" id="fNu"><div class="fila"><h2 class="cr">Motor en la nube</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><p><b>No hace falta para usar la app.</b> Sirve si este equipo tarda mucho o se queda sin memoria al separar instrumentos: lo hace una computadora con tarjeta gráfica alquilada en tu propia cuenta de Modal.</p><ul class="lee"><li><b>Qué cambia</b>Separa los instrumentos y escribe sus notas. Los acordes y la letra los sigue sacando este equipo.</li><li><b>Costo</b>Modal da crédito gratis cada mes. La guía explica cómo poner el límite de gasto en cero.</li><li><b>Privacidad</b>La canción que separes se envía a esa cuenta, y a ninguna otra parte.</li><li><b>Es experimental</b>Todavía no se ha probado en una tarjeta gráfica real. Se instala una vez desde una computadora, con la terminal.</li></ul><p><a href="https://github.com/s7ex-j/mussc/blob/main/nube/README.md" target="_blank" rel="noopener">Guía paso a paso</a></p><label>Dirección<input id="nuU" type="url" placeholder="https://….modal.run" value="${esc(n?.url || '')}" autocomplete="off"></label><label>Llave<input id="nuL" type="password" value="${esc(n?.llave || '')}" autocomplete="off"></label><p id="nuE" role="status" class="sua">Se guardan solo en este equipo.</p><div class="fila"><button class="f">Probar y guardar</button>${n ? '<button type="button" data-a="sinNube">Dejar de usarlo</button>' : ''}</div></form>`;
       if (!dlg.open) dlg.showModal();
     },
     sinNube: () => {
@@ -3109,7 +3269,12 @@
             'data-a="separar"',
             'Para ensayar sin la voz y sacar la melodía',
           ],
-        ['link', 'Motor en la nube', 'data-a="nube"', Nube.lista() ? 'Activo en este equipo' : 'Opcional, con tu propia cuenta'],
+        [
+          'link',
+          'Motor en la nube',
+          'data-a="nube"',
+          Nube.lista() ? 'Activo en este equipo' : 'Experimental, con tu propia cuenta',
+        ],
         au1 && c.det && ['clock', 'Volver a ubicar los compases', 'data-a="compasear"'],
         au1 &&
           c.ls.some(l => l.x) &&
@@ -3392,7 +3557,7 @@
       }
       let i = R.linea;
       do i += +e.dataset.d;
-      while (c.ls[i] && !c.ls[i].x && !(c.ls[i].c || []).length);
+      while (c.ls[i] && ((!c.ls[i].x && !(c.ls[i].c || []).length) || M.veces(c.ls[i])));
       if (c.ls[i]) irLinea(i);
     },
     semi: async e => {
@@ -3582,7 +3747,10 @@
   function irLinea(i, h) {
     const c = actual(),
       p0 = h ?? pos(),
-      t = c.al ? c.al.rec.filter(e => e.i === i).sort((a, b) => Math.abs(a.t - p0) - Math.abs(b.t - p0))[0]?.t : c.ls[i]?.t;
+      is = copias(c, i),
+      t = linT(c)
+        .filter(e => is.includes(e.i))
+        .sort((a, b) => Math.abs(a.t - p0) - Math.abs(b.t - p0))[0]?.t;
     if (unido) return;
     if (t != null) {
       R.libre = false;

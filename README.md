@@ -34,6 +34,8 @@ Las capturas muestran una canción de ejemplo.
 - Atril horizontal con la letra, el acorde que suena, el que sigue, el pulso y el compás.
 - Letra gigante: una estrofa por pantalla, del mayor tamaño que quepa, que cambia sola con la música.
 - Introducciones y solos por compases: dos acordes en un compás, una raya por pulso y `×3` cuando la frase se repite.
+- Lo que se canta igual se escribe una vez: `// frase //` si va dos veces, y `×2` abajo a la derecha si vuelve toda la estrofa.
+- Todo eso también se puede escribir a mano: `| Em / Bm / | % | x3`. **Ajustes → Cómo leer la hoja** explica cada signo.
 - Ensayo en vivo: uno guía y los demás siguen la misma línea en su equipo.
 - Cambio de tono en los acordes y en el audio, y sugerencia del capo más fácil.
 - Repertorio y agenda de ensayos.
@@ -100,7 +102,7 @@ flowchart LR
 | `js/armonia.js`, `js/lienzo.js` | Grados, funciones, repeticiones y el dibujo de la armonía |
 | `js/voz.js` | Rutinas de voz y afinación con el micrófono |
 | `js/datos.js` | Guardado en el equipo, registros firmados y conexión del grupo |
-| `js/nube.js`, `nube/` | Motor opcional en tu propia cuenta de Modal ([guía](nube/README.md)) |
+| `js/nube.js`, `nube/` | Motor opcional y experimental en tu propia cuenta de Modal ([guía](nube/README.md)) |
 | `android/` | App Android; el análisis nativo está en `Oido.java` |
 
 ### Tus canciones y tu grupo

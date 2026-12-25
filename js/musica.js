@@ -344,9 +344,226 @@ const M = (() => {
   const limpia = x =>
     x
       .replace(/^[\s*]*(intro|instr(umental)?|puente|final|solo|outro|coro|estrofa|verso|interludio)\b[\s.:]*/i, '')
-      .replace(/[(\[]?\s*[xX]\s*\d+\s*[)\]]?/g, '')
+      .replace(/[(\[]?\s*[xX×]\s*\d+\s*[)\]]?/g, '')
       .replace(/[\s\/|\-–—.,:()%]+/g, '');
-  const soloAcordes = l => l.c && l.c.length > 0 && limpia(l.x) === '';
+  const soloAcordes = l => !!l.c && (l.c.length > 0 || /[|%]/.test(l.x)) && limpia(l.x) === '';
+
+  // ---- signos de repetición y compases escritos a mano
+  // Una línea que solo dice «x2», «(x3)» o «bis» repite toda la estrofa que tiene encima
+  const veces = l => {
+    if (!l || l.s || l.c?.length) return 0;
+    const m = /^\s*[(\[]?\s*(?:[xX×]\s*(\d{1,2})|(bis))\s*[)\]]?\s*$/i.exec(l.x || '');
+    return m ? (m[2] ? 2 : Math.max(1, +m[1])) : 0;
+  };
+  // «// frase //» se canta dos veces y «/// frase ///», tres. Devuelve la frase limpia y cuántas rayas abren y cierran
+  function rayas(x) {
+    const a = /^\s*(\/{2,4})(?!\/)\s*/.exec(x),
+      n = a?.[0].length || 0,
+      z = /\s*(\/{2,4})\s*$/.exec(x.slice(n));
+    return { a: a?.[1].length || 0, z: z?.[1].length || 0, x: x.slice(n, z ? n + z.index : undefined), n };
+  }
+  // Escribe una vez lo que se canta igual varias veces seguidas. is: líneas de una estrofa, en orden.
+  // Devuelve { n, cop, f }: la estrofa entera va n veces (cop de ellas venían copiadas) y cada fila de f trae sus líneas (i),
+  // en qué lugar de la lista estaban (q), las rayas que la abren y cierran (a, z) y las veces que suena (v)
+  function pliega(ls, is, { k: tope = 4, marcas = true } = {}) {
+    const e = is.map((i, q) => {
+      const r = rayas(ls[i].x);
+      return {
+        i: [i],
+        q: [q],
+        a: marcas ? r.a : 0,
+        z: marcas ? r.z : 0,
+        v: 1,
+        x: r.x
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, ' ')
+          .trim(),
+        c: (ls[i].c || []).map(y => y.c).join(' '),
+      };
+    });
+    let n = 1,
+      cop = 1,
+      ab = false;
+    for (const l of e) {
+      if (l.a && l.z) l.v = l.a;
+      else if (l.a) ab = true;
+      else if (l.z && !ab) l.v = l.z;
+      else if (l.z) {
+        ab = false;
+        continue;
+      } else continue;
+      if (l.v > 1) l.a = l.z = 0;
+    }
+    const u = e.length - 1;
+    if (u > 0 && e[0].a && e[u].z && !e.slice(1, u).some(l => l.a || l.z)) {
+      n = e[0].a;
+      e[0].a = e[u].z = 0;
+    }
+    // la copia puede venir sin acordes, pero si trae otros ya no es lo mismo
+    const ig = (p, q) =>
+        p && q && (p.x || p.c) && p.x === q.x && p.v === q.v && p.a === q.a && p.z === q.z && (p.c === q.c || !q.c),
+      une = (l, m) => {
+        l.i.push(...m.i);
+        l.q.push(...m.q);
+      };
+    let f = e;
+    if (e.some(l => !ig(e[0], l)))
+      for (let p = 2; p * 2 <= e.length; p++)
+        if (e.length % p === 0 && e.every((l, q) => ig(e[q % p], l))) {
+          cop = e.length / p;
+          n *= cop;
+          f = e.slice(0, p);
+          e.slice(p).forEach((l, q) => une(f[q % p], l));
+          break;
+        }
+    const o = [];
+    for (let i = 0; i < f.length;) {
+      let m = { k: 1, r: 1 };
+      for (let k = 1; k <= tope && i + 2 * k <= f.length; k++) {
+        const g = f.slice(i, i + k);
+        if (g.some(l => !l.x) || (k > 1 && g.some((l, q) => l.v > 1 || l.a || l.z || ig(l, g[q + 1])))) continue;
+        let r = 1;
+        while (g.every((l, q) => ig(l, f[i + r * k + q]))) r++;
+        if (r > 1 && (r - 1) * k > (m.r - 1) * m.k) m = { k, r };
+      }
+      const g = f.slice(i, i + m.k);
+      for (let q = m.k; q < m.k * m.r; q++) une(g[q % m.k], f[i + q]);
+      if (m.r > 1) {
+        if (m.k === 1) g[0].v *= m.r;
+        else {
+          g[0].a = m.r;
+          g[m.k - 1].z = m.r;
+        }
+      }
+      o.push(...g);
+      i += m.k * m.r;
+    }
+    return { n, cop, f: o.map(({ i, q, a, z, v }) => ({ i, q, a: v > 1 ? v : a, z: v > 1 ? v : z, v })) };
+  }
+  const iguales = (ls, a, b) =>
+    a.length === b.length && a.every((i, q) => pliega(ls, [i, b[q]], { marcas: false }).f.length === 1);
+  // Compases escritos a mano: «| Em / Bm / | % |», «||: C | G :|| x3» o «Em / / / Bm / / /».
+  // is: líneas de acordes seguidas. Devuelve trozos { is, gs } con gs = [{ n, ms: [{ ps, pc }] }], o { is } si no hay compases.
+  // En ps, cada pulso es { i, j } (línea y acorde) o null si sigue sonando el anterior
+  function barras(ls, is, comp = 4) {
+    const parte = i => {
+      const l = ls[i],
+        r = rayas(l.x),
+        x = l.x,
+        fin = r.a && r.z ? r.n + r.x.length : x.length,
+        t = [],
+        cs = (l.c || []).map((c, j) => ({ p: c.p, j })).sort((a, b) => a.p - b.p),
+        re = /(\|\|?:)|(:\|\|?)|(\|\|?)|(%)|([\/.])|[(\[]?\s*[xX×]\s*(\d{1,2})\s*[)\]]?|[^\s]/y;
+      let p = r.a && r.z ? r.n : 0,
+        k = 0;
+      const et = /^\s*\p{L}+\s*\d*\s*[.:]\s*/u.exec(x.slice(p, cs[0]?.p));
+      if (et) p += et[0].length;
+      const pon = h => {
+        while (cs[k] && cs[k].p <= h) t.push({ i, j: cs[k++].j });
+      };
+      while (p < fin) {
+        pon(p);
+        re.lastIndex = p;
+        const m = /\s/.test(x[p]) ? null : re.exec(x);
+        if (!m) {
+          p++;
+          continue;
+        }
+        if (m[1]) t.push('[');
+        else if (m[2]) t.push(']');
+        else if (m[3]) t.push('|');
+        else if (m[4]) t.push('%');
+        else if (m[5]) t.push('/');
+        else if (m[6]) t.push(+m[6]);
+        else if (/[-–—]/.test(m[0]) && /\|/.test(x)) t.push('/');
+        p += m[0].length;
+      }
+      pon(Infinity);
+      const barra = t.some(q => '|[]%'.includes(q)),
+        ps = t.filter(q => q === '/' || q.j != null);
+      if (!barra) {
+        // sin barras solo se entiende si hay una raya por pulso y los compases salen completos
+        if (!ps.includes('/') || ps[0] === '/' || ps.length % comp) return null;
+        const o = [];
+        ps.forEach((q, n) => o.push(...(n && n % comp === 0 ? ['|', q] : [q])));
+        t.splice(0, t.length, ...o, ...t.filter(q => typeof q === 'number'));
+      }
+      if (r.a && r.z) t.push(r.a);
+      return t;
+    };
+    const out = [];
+    let s = null,
+      g = null;
+    const nuevo = (r = 0) => {
+      g = { n: 1, ms: [], r };
+      s.gs.push(g);
+    };
+    for (const i of is) {
+      const t = parte(i);
+      if (!t) {
+        if (out.length && !out[out.length - 1].gs) out[out.length - 1].is.push(i);
+        else out.push({ is: [i] });
+        s = null;
+        continue;
+      }
+      if (!s) {
+        s = { is: [], gs: [] };
+        out.push(s);
+        g = null;
+      }
+      s.is.push(i);
+      if (!g?.r) nuevo();
+      const g0 = s.gs.length - 1;
+      let b = [],
+        cerr = null;
+      const cierra = () => {
+        if (b.length)
+          g.ms.push(b[0] === '%' ? { ps: [], pc: 1 } : { ps: b.map(q => (q === '/' ? null : q)), sol: !b.includes('/') });
+        b = [];
+      };
+      for (const q of t) {
+        if (q === '|') cierra();
+        else if (q === '[') {
+          cierra();
+          nuevo(1);
+        } else if (q === ']') {
+          cierra();
+          g.n = 2;
+          cerr = g;
+          nuevo();
+          continue;
+        } else if (typeof q === 'number') {
+          cierra();
+          if (cerr) cerr.n = q;
+          else if (g.r) continue;
+          else for (const h of s.gs.slice(g0)) h.n *= q;
+          nuevo();
+        } else b.push(q);
+        if (q !== '|') cerr = null;
+      }
+      cierra();
+    }
+    for (const x of out) {
+      if (!x.gs) continue;
+      x.gs = x.gs.filter(h => h.ms.length).map(({ n, ms }) => ({ n, ms }));
+      const ms = x.gs.flatMap(h => h.ms),
+        c = Math.max(0, ...ms.filter(m => !m.sol).map(m => m.ps.length)) || comp;
+      let ant = null;
+      for (const m of ms) {
+        if (m.pc) m.ps = ant?.ps || [null];
+        else if (m.sol) {
+          // solo nombres: el compás se reparte parejo entre ellos
+          const u = m.ps,
+            d = Math.max(c, u.length);
+          m.ps = Array(d).fill(null);
+          u.forEach((q, n) => (m.ps[Math.floor((n * d) / u.length)] = q));
+        }
+        delete m.sol;
+        ant = m;
+      }
+    }
+    return out.filter(x => !x.gs || x.gs.length);
+  }
   function deTexto(txt) {
     // formato [Em]letra
     return txt
@@ -423,6 +640,12 @@ const M = (() => {
         out.push(...deTexto(f));
         continue;
       }
+      const nom = /^\s*#\s*(.+)$/.exec(f);
+      if (nom) {
+        vaciar();
+        out.push({ s: nom[1].trim() });
+        continue;
+      }
       const sec =
         /^\s*[\[(]?\s*((?:pre[- ]?)?(?:intro|coro|estrofa|verso|puente|final|outro|solo)\s*\d*)\s*[\])]?\s*:?\s*$/i.exec(f);
       if (sec) {
@@ -434,7 +657,7 @@ const M = (() => {
         ac = ts.filter(t => t.a);
       if (ac.length && limpia(ts.reduceRight((s, t) => (t.a ? s.slice(0, t.i) + s.slice(t.i + t.s.length) : s), f)) === '') {
         vaciar();
-        if (/^\s*[a-záéíóú]+\s*[:.]/i.test(f) || /[-–—|]|[xX]\s*\d/.test(f)) out.push(suelta(f));
+        if (/^\s*[a-záéíóú]+\s*[:.]/i.test(f) || /[-–—|%]|[xX×]\s*\d|\/\s+\/|^\s*\/\//.test(f)) out.push(suelta(f));
         else pend = { f, ac };
       } else if (f.trim() && pend) {
         const c = pend.ac.map(t => {
@@ -452,6 +675,15 @@ const M = (() => {
     }
     vaciar();
     while (out.length && out[out.length - 1].x === '' && !out[out.length - 1].c.length) out.pop();
+    // «frase x2» o «frase (bis)» es lo mismo que «// frase //»
+    for (const l of out) {
+      const m = !l.s && !soloAcordes(l) && /\S(\s+[(\[]?\s*(?:[xX×]\s?([2-4])|bis)\s*[)\]]?\s*)$/i.exec(l.x);
+      if (!m || /^\s*\/\//.test(l.x)) continue;
+      const r = '/'.repeat(+m[2] || 2),
+        h = l.x.length - m[1].length;
+      l.c = l.c.map(y => ({ ...y, p: Math.min(y.p, h) + r.length + 1 }));
+      l.x = `${r} ${l.x.slice(0, h)} ${r}`;
+    }
     return out;
   }
   // Título del tipo "CLAMA A MI (Fm) - Arreglo en Em"
@@ -585,9 +817,25 @@ const M = (() => {
   // Orden en que se tocan las líneas, abriendo las repeticiones // ... // (2 veces) y /// ... /// (3 veces)
   function recorrido(ls) {
     const out = [];
-    let bl = null;
+    let bl = null,
+      ini = 0,
+      corte = false;
     ls.forEach((l, i) => {
+      const v = veces(l);
+      if (v) {
+        if (bl) out.push(...bl.l);
+        bl = null;
+        const e = out.slice(ini);
+        for (let k = 1; k < v; k++) out.push(...e);
+        corte = true;
+        return;
+      }
+      if (l.s || (!l.x && !l.c?.length)) corte = true;
       if (l.s || !l.c || !l.c.length) return;
+      if (corte) {
+        ini = out.length + (bl ? bl.l.length : 0);
+        corte = false;
+      }
       const x = l.x.trim();
       if (soloAcordes(l)) {
         if (bl) {
@@ -658,6 +906,11 @@ const M = (() => {
     capos,
     postura,
     soloAcordes,
+    veces,
+    rayas,
+    pliega,
+    iguales,
+    barras,
     deTexto,
     aTexto,
     deHoja,
