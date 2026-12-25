@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       solo_web: { type: boolean, default: false, description: Solo el navegador }
+      version: { type: string, default: '', description: 'Versión del APK, por ejemplo v1.0.12. Vacío: la última' }
 permissions: { contents: read }
 jobs:
   ensayo:
@@ -18,7 +19,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: mkdir -p ../prueba && cp pruebas/telefono.mjs ../prueba && cd ../prueba && npm init -y >/dev/null && npm i playwright && npx playwright install --with-deps chromium
       - run: sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
-      - run: gh release download --pattern '*.apk' --output ../prueba/app.apk
+      - run: gh release download ${{ inputs.version }} --pattern '*.apk' --output ../prueba/app.apk
         env: { GH_TOKEN: "${{ github.token }}" }
       - if: inputs.solo_web
         run: cd ../prueba && node telefono.mjs web
@@ -33,7 +34,9 @@ jobs:
           ram-size: 6144M
           disk-size: 8G
           cores: 4
-          script: cd ../prueba && node telefono.mjs app.apk
+          script: cd ../prueba && (adb logcat -v time > registro.txt 2>/dev/null &) ; cd ../prueba && timeout 1500 node telefono.mjs app.apk
+      - if: failure()
+        run: grep -E 'FATAL|ANR in|Fatal signal|lowmemorykiller|pe\.s7ex' ../prueba/registro.txt | tail -60; tail -40 ../prueba/registro.txt
       - if: always()
         run: |
           cp -r ../prueba/capturas .
