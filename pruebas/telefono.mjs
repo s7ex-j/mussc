@@ -448,7 +448,11 @@ const ensaya = async (p, foto) => {
       hecho = String(adb('shell', 'find /sdcard/Download /sdcard/Documents -name "*.pdf" -size +8k 2>/dev/null; true')).trim();
     } catch {}
   }
-  if (!hecho) throw new Error('no se guardó el PDF');
+  if (!hecho) {
+    writeFileSync('capturas/9-sin-pdf.png', adb('exec-out', 'screencap', '-p'));
+    const a = await p.evaluate(() => [document.querySelector('#aviso')?.textContent, document.querySelector('[data-p=pdf]')?.disabled]);
+    throw new Error('no se guardó el PDF ' + JSON.stringify(a));
+  }
   const cab = String(adb('shell', `head -c 5 "${hecho.split('\n')[0]}"`));
   if (cab !== '%PDF-') throw new Error('PDF raro: ' + cab);
   await p.waitForTimeout(500);
