@@ -1175,7 +1175,7 @@
       if (tt.textContent !== s) tt.textContent = s;
     }
     if (!$('#practica').hidden) {
-      if (P.metro) pulsa(c, p);
+      if (Practica.clic()) pulsa(c, p);
       return;
     }
     const k = ch ? ch.i * 1000 + ch.j + (ch.t || 0) / 1e4 : -1;
@@ -1335,7 +1335,7 @@
   <div id="ahoja" style="--fs:${P.fs}px;--k:${P.fs / 26}">${P.gig ? '' : hoja(c)}</div>
   <div class="aba">${unido ? `<b class="fila">${ic('radio')}Siguiendo a quien guía</b>` : `${bi('chevron-left', 'Línea anterior', 'data-a="lin" data-d="-1"')}<button class="f play" data-a="tocar"></button>${bi('chevron-right', 'Línea siguiente', 'data-a="lin" data-d="1"')}${puede(c) || c.ejemplo ? `<div class="step"><button data-a="semi" data-d="-1" aria-label="Bajar medio tono">${ic('minus')}</button><output>${nt(tonoGrupo(c))}</output><button data-a="semi" data-d="1" aria-label="Subir medio tono">${ic('plus')}</button></div>` : ''}`}
   <span class="g"></span>${guia && n >= 0 && ls[n + 1] ? `<button class="f" data-a="otra" data-id="${esc(ls[n + 1])}">Sigue: ${esc(cancion(ls[n + 1])?.titulo || 'otra')}${ic('skip-forward')}</button>` : ''}${guia ? `<b class="fila">${ic('radio')}En vivo</b>` : ''}
-  <button data-a="gig" aria-pressed="${P.gig}">${ic('a-large-small')}Letra gigante</button><button class="red" data-a="fs" data-d="-3" aria-label="Letra más chica" title="Letra más chica">A−</button><button class="red" data-a="fs" data-d="3" aria-label="Letra más grande" title="Letra más grande">A+</button>${bLleno()}${bi('settings-2', 'Ajustes', 'data-a="ajustes"')}${unido || guia ? '' : `<button data-a="practicar">${ic('hand')}Practicar</button>`}</div>`;
+  <button data-a="gig" title="Letra gigante" aria-pressed="${P.gig}">${ic('a-large-small')}<span class="lg">Letra gigante</span></button><button class="red" data-a="fs" data-d="-3" aria-label="Letra más chica" title="Letra más chica">A−</button><button class="red" data-a="fs" data-d="3" aria-label="Letra más grande" title="Letra más grande">A+</button>${bLleno()}${bi('settings-2', 'Ajustes', 'data-a="ajustes"')}${unido || guia ? '' : `<button data-a="practicar" title="Practicar">${ic('hand')}<span class="lg">Practicar</span></button>`}</div>`;
     if (mismo && sc) $('#ahoja').scrollTop = sc;
     else
       setTimeout(() => {
@@ -1646,7 +1646,7 @@
         `<button type="button" role="switch" aria-checked="${!!on}" class="sw" data-a="${a}"><span>${t}${d ? `<small>${d}</small>` : ''}</span><i></i></button>`,
       dos = (a, on, x, y, t) =>
         `<div class="sw"><span>${t}</span><div class="segm">${[x, y].map((n, i) => `<button type="button" data-a="${a}" data-v="${i}" aria-pressed="${!!on === !!i}">${n}</button>`).join('')}</div></div>`;
-    return `${tp ? `<h3>Pulso</h3>${sw('metro', P.metro, 'Metrónomo')}${sw('cuenta', P.cuenta, 'Contar antes de empezar')}` : ''}<h3>Acordes</h3>${sw('simple', P.simple, 'Acordes simples', 'Gmaj7 se muestra como G')}${dos('lat', P.lat, 'C D E', 'Do Re Mi', 'Nombres')}<h3>Pantalla</h3>${dos('claro', P.noche, 'Clara', 'Oscura', 'Hoja')}${sw('gig', P.gig, 'Letra gigante', 'En el atril, una estrofa por pantalla')}${at && !unido ? `<button type="button" class="sw" data-a="ajuste"><span>Desfase de la letra<small>${P.ajuste ? `${Math.abs(P.ajuste).toFixed(1)} s ${P.ajuste > 0 ? 'después' : 'antes'}` : 'Para parlantes Bluetooth'}</small></span>${ic('chevron-right')}</button>` : ''}`;
+    return `${tp ? `<h3>Pulso</h3>${sw('metro', P.metro, 'Metrónomo')}${sw('cuenta', P.cuenta, 'Contar antes de empezar')}` : ''}<h3>Acordes</h3>${sw('simple', P.simple, 'Acordes simples', 'Gmaj7 se muestra como G')}${dos('lat', P.lat, 'C D E', 'Do Re Mi', 'Nombres')}<h3>Pantalla</h3>${dos('claro', P.noche, 'Clara', 'Oscura', 'Hoja')}${sw('gig', P.gig, 'Letra gigante', 'En el atril, una estrofa por pantalla')}${at ? `<div class="sw"><span>Tamaño de la letra</span><div class="fila"><button type="button" class="red" data-a="fs" data-d="-3" aria-label="Letra más chica">A−</button><button type="button" class="red" data-a="fs" data-d="3" aria-label="Letra más grande">A+</button></div></div>` : ''}${at && !unido ? `<button type="button" class="sw" data-a="ajuste"><span>Desfase de la letra<small>${P.ajuste ? `${Math.abs(P.ajuste).toFixed(1)} s ${P.ajuste > 0 ? 'después' : 'antes'}` : 'Para parlantes Bluetooth'}</small></span>${ic('chevron-right')}</button>` : ''}`;
   }
   const dlgAj = () =>
     (dlg.innerHTML = `<div class="fila"><h2 class="cr">Ajustes</h2>${bi('x', 'Cerrar', 'data-a="cierra"')}</div><div class="ajd">${ajustesH(rejilla(cancion(R.id)).t.length > 0, 1)}</div>`);
@@ -1686,7 +1686,8 @@
       id = rutaId(),
       act = id || ruta === 'editor' ? 'canciones' : ['grupo', 'fecha'].includes(ruta) ? 'inicio' : ruta;
     document.documentElement.style.setProperty('--gc', COL[g?.color] || COL.naranja);
-    $('#marca').innerHTML = `${g ? foto(g) : '<img class="av" src="img/icono-192.png" alt="">'}<span>${esc(g?.nombre || 'Mussc')}</span>`;
+    $('#marca').innerHTML =
+      `${g ? foto(g) : '<img class="av" src="img/icono-192.png" alt="">'}<span>${esc(g?.nombre || 'Mussc')}</span>`;
     document
       .querySelectorAll('#lado nav a,#tabs a')
       .forEach(a =>
@@ -1792,6 +1793,11 @@
     if (ruta !== h) {
       marca = null;
       if (ruta === 'voz') paraVoz();
+    }
+    // volver atrás desde el atril o la práctica también los cierra
+    if (!h.startsWith('c-') && !guia && !unido) {
+      if (!$('#practica').hidden) Practica.cerrar();
+      if (!atril.hidden) cierraAtril();
     }
     ruta = h.startsWith('c-') || ['inicio', 'canciones', 'voz'].includes(h) ? h : 'inicio';
     bor = null;
@@ -3965,6 +3971,7 @@
     vuelve: () => ruta === 'voz' && pinta(),
   });
   Practica.une({
+    guardaP,
     descarga,
     esc,
     aviso,

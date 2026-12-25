@@ -37,6 +37,8 @@ const Practica = (() => {
     },
     I = () => M.INSTR[U.instr()],
     cancion = () => F.src === 'cancion' && U.audio(c),
+    // el metrónomo de la práctica va aparte de lo que se oye. Sin elegir: con la canción manda el ajuste general; sin ella, suena
+    clic = () => U.P.clic ?? (cancion() ? U.P.metro : true),
     tono = () => M.moverTono(U.tonoGrupo(c), dx),
     // la letra o partitura puede estar en otro tono que la grabación
     dm = () => (c.par && !c.mel ? c.semis || 0 : U.difAudio(c)) + dx;
@@ -152,9 +154,8 @@ const Practica = (() => {
       cp = U.capo(c),
       src = [
         U.audio(c) && ['cancion', 'La canción'],
-        ['guia', F.tab === 'acordes' ? 'Acordes y metrónomo' : 'Notas y metrónomo'],
-        ['metro', 'Solo metrónomo'],
-        ['nada', 'Nada'],
+        ['guia', F.tab === 'acordes' ? 'Los acordes' : 'Las notas'],
+        ['nada', 'Sin guía'],
       ].filter(Boolean);
     if (vis.hoja == null)
       vis.hoja = ['ac', 'guia', 'banda'].includes(F.hoja) ? F.hoja : c.par ? 'par' : partes().length ? 'mel' : 'ac';
@@ -162,7 +163,7 @@ const Practica = (() => {
     el.innerHTML = `<div class="pArr"><div><h2>${U.esc(c.titulo)}</h2><small>${I().n}${cp && F.tab === 'acordes' ? `, capo en traste ${cp}` : ''}, suena en ${U.nt(tono())}</small></div><span id="pTon"></span><div class="segm" role="group" aria-label="Qué practicar">${TABS.map(([i, n]) => `<button data-p="tab" data-k="${i}" aria-pressed="${F.tab === i}">${n}</button>`).join('')}</div>${U.pantalla()}${bi('x', 'Salir de la práctica', 'data-p="cerrar"')}</div><div id="pv" class="pv ${F.tab}"></div>
     <div class="pAba"><button class="f play" data-p="anda"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-p="atras"')}<input type="range" id="pLin" class="linea" min="0" max="${Math.max(1, U.fin(c)).toFixed(1)}" step="0.1" value="${t}" aria-label="Momento de la canción"><span id="pT"></span>
     <label class="mini"><span>Oír</span><select id="pSrc">${src.map(([v, n]) => `<option value="${v}" ${v === F.src ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="mini"><span>Velocidad</span><select id="pVel">${[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map(v => `<option value="${v}" ${v === F.vel ? 'selected' : ''}>${Math.round(v * 100)} %</option>`).join('')}</select></label>
-    ${U.pistas(c) ? '<button class="red" data-a="mezclador" aria-label="Mezclar las pistas" title="Mezclar las pistas">' + U.ic('git-compare') + '</button>' : ''}${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
+    ${U.pistas(c) ? '<button class="red" data-a="mezclador" aria-label="Mezclar las pistas" title="Mezclar las pistas">' + U.ic('git-compare') + '</button>' : ''}${bi('metronome', 'Metrónomo', 'data-p="clic"', clic())}${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
     VISTA[F.tab]();
     bot();
     prog = -1;
@@ -331,10 +332,10 @@ const Practica = (() => {
   function programa() {
     const h = t + 0.12 * F.vel;
     if (prog < t - 0.3 || prog > h) prog = t - 0.001;
-    if (F.src !== 'nada')
+    if (clic())
       for (let i = Math.max(0, busca(o.t, prog)); i < o.t.length && o.t[i] <= h; i++)
         if (o.t[i] > prog && !(espera && pasos[k] && o.t[i] > pasos[k].t))
-          canta(o.unos.includes(i) ? 91 : 84, (o.t[i] - t) / F.vel, 0.07, F.src === 'metro' ? 0.3 : 0.14);
+          canta(o.unos.includes(i) ? 91 : 84, (o.t[i] - t) / F.vel, 0.07, F.src === 'nada' ? 0.3 : 0.14);
     if (F.src === 'guia' && !mic) {
       const ps = espera
         ? pasos[k] && !pasos[k].av && t >= pasos[k].t - 0.01
@@ -713,7 +714,7 @@ const Practica = (() => {
       ],
       act = vis.hoja === 'mel' ? vis.parte : vis.hoja,
       n = Arreglo.nombre(vis.parte);
-    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${/mel|guia|banda/.test(vis.hoja) ? nivel() : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}Descargar PDF</button><button data-p="baja">MusicXML</button>${U.puede(c) ? `<button data-p="sube">${U.ic('upload')}Subir otra</button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${/mel|guia|banda/.test(vis.hoja) ? nivel() : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}<span><span class="lg">Descargar </span>PDF</span></button><button data-p="baja" aria-label="Descargar MusicXML"><span><span class="lg">Music</span>XML</span></button>${U.puede(c) ? `<button data-p="sube" title="Subir otra partitura">${U.ic('upload')}<span class="lg">Subir otra</span></button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
     if (vis.hoja === 'mel') sugiere();
     let hora;
     if (vis.hoja === 'par') {
@@ -950,7 +951,7 @@ const Practica = (() => {
     espera = true;
     if (F.src === 'cancion') {
       U.parar();
-      F.src = 'metro';
+      F.src = 'nada';
       anda = false;
     }
   }
@@ -1054,6 +1055,17 @@ const Practica = (() => {
       vis.ht = null;
     },
     leeH: () => U.lee(),
+    clic: b => {
+      U.P.clic = !clic();
+      U.guardaP();
+      b.setAttribute('aria-pressed', U.P.clic);
+      U.aviso(U.P.clic ? 'Metrónomo encendido' : 'Metrónomo apagado', 1600);
+      // sin esto sonarían los golpes ya agendados
+      if (!U.P.clic && !cancion() && anda) {
+        A.calla();
+        prog = -1;
+      }
+    },
     bucle: () => {
       if (buc) buc = null;
       else {
@@ -1171,6 +1183,7 @@ const Practica = (() => {
       const s = anda;
       if (cancion()) U.parar();
       F.src = v;
+      $('[data-p=clic]').setAttribute('aria-pressed', clic());
       anda = false;
       if (v === 'cancion') {
         espera = false;
@@ -1249,5 +1262,5 @@ const Practica = (() => {
     }
     if (/^Arrow(Left|Right)$/.test(e.code) && !/INPUT|SELECT/.test(e.target.tagName)) ir(t + (e.code === 'ArrowLeft' ? -5 : 5));
   });
-  return { une, abrir, _e: () => ({ k, ok, t, anda, espera, pasos, N, pas: vis.pas, F, dx }) };
+  return { une, abrir, cerrar, clic, _e: () => ({ k, ok, t, anda, espera, pasos, N, pas: vis.pas, F, dx }) };
 })();

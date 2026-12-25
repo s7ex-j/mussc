@@ -338,7 +338,7 @@ const Lienzo = (() => {
           [x, y] = P(n),
           e = d.est.get(id(n)),
           on = act && id(act.n) === id(n),
-          R = L * (e ? 0.036 + 0.026 * Math.sqrt(e / mx) : 0.03);
+          R = L * (e ? 0.036 + 0.026 * Math.sqrt(e / mx) : L < 260 ? 0.012 : 0.03);
         g.beginPath();
         g.arc(x, y, R, 0, 7);
         g.fillStyle = e ? col(r) : '#2a2d33';
@@ -350,7 +350,9 @@ const Lienzo = (() => {
           g.arc(x, y, R + 5, 0, 7);
           g.stroke();
         }
-        g.fillStyle = e ? '#16181d' : '#8f96a3';
+        // en un mapa chico, los acordes que la canción no usa quedan como puntos
+        if (!e && L < 260) continue;
+        g.fillStyle = e ? '#16181d' : '#b9bec7';
         g.font = `700 ${Math.max(10, L * (e ? 0.04 : 0.032))}px Gabarito`;
         const tx = nom({ r, q: m ? 'm' : '' }),
           an = g.measureText(tx).width;
@@ -377,7 +379,7 @@ const Lienzo = (() => {
         g.setLineDash([]);
         x = (1 - s) ** 2 * xa + 2 * (1 - s) * s * cx + s * s * xb;
         y = (1 - s) ** 2 * ya + 2 * (1 - s) * s * cy + s * s * yb;
-        if (s > 0.16 && s < 0.96) {
+        if (s < 0.96 && Math.hypot(x - xa, y - ya) > L * 0.07) {
           g.fillStyle = '#fff';
           g.beginPath();
           g.arc(x, y, 7, 0, 7);
