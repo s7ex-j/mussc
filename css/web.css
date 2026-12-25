@@ -49,6 +49,7 @@ h1 { font-weight: 800; font-size: clamp(2.75rem, min(6.7vw, 10.6svh), 7.5rem); l
 .hueco { position: relative; flex: 1 0 clamp(224px, 27svh, 330px); }
 .hueco::before { content: ""; position: absolute; z-index: -2; left: 0; top: 50%; width: 100vw; aspect-ratio: 1440 / 1100; translate: 0 -50%; background: url(../img/web/guitarra.webp) center / 100% 100% no-repeat; pointer-events: none; }
 .con-3d .hueco::before { display: none; }
+.con-3d .pista { padding: 2px 10px; border-radius: 8px; background: var(--mk); }
 .consola { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 var(--margen) clamp(16px, 3svh, 28px); }
 .consola button, .tono { min-height: 48px; border: 0; border-radius: 12px; background: var(--metal); color: #f4f5f6; font-weight: 600; font-size: 1rem; }
 .consola button:hover { background: #343842; }
@@ -62,6 +63,20 @@ h1 { font-weight: 800; font-size: clamp(2.75rem, min(6.7vw, 10.6svh), 7.5rem); l
 .cual button[aria-pressed="true"] { background: var(--mk); color: var(--tinta); }
 .pista { margin-left: 10px; font-weight: 500; font-size: 1rem; }
 .dedo, .postura { display: none; }
+/* pantallas anchas y bajas (laptops): la portada con sus controles entra completa */
+@media (min-width: 760px) and (max-height: 800px) {
+  .portada { min-height: max(100svh, 560px); }
+  .cab { padding-block: 6px; }
+  .consola { margin-bottom: 10px; }
+  .consola button, .tono { min-height: 44px; }
+  h1 { font-size: clamp(2.5rem, min(6.7vw, 8svh), 5rem); }
+  .hoja { gap: 8px; padding-top: 0; }
+  .hoja .menor { max-width: 19em; line-height: 1.35; }
+  .hueco { flex-basis: clamp(130px, 24svh, 200px); }
+  .sin-3d .postura { align-self: flex-end; margin-top: -44px; }
+}
+/* más angosto, esa nota caía encima del cuerpo de la guitarra */
+@media (min-width: 760px) and (max-width: 1180px) { .hoja .menor { flex: 1 1 100%; max-width: none; margin: 0; } }
 @media (pointer: coarse) { .dedo { display: inline; } .raton { display: none; } }
 .sin-3d .pista { display: none; }
 .sin-3d .postura { display: block; padding: 4px 10px; border-radius: 12px; background: #fff; }

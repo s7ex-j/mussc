@@ -1,7 +1,6 @@
 // Página de presentación. Usa M (js/musica.js) para acordes y posturas, igual que la app.
 const $ = s => document.querySelector(s),
-  todos = s => [...document.querySelectorAll(s)],
-  N = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  todos = s => [...document.querySelectorAll(s)];
 
 // ---- el titular es una canción: cambia de tono, muestra la postura y suena
 const AC = todos('.ac');
@@ -13,14 +12,16 @@ const acorde = i => {
   const d = AC[i % 4].dataset.c,
     r = (parseInt(d) + tono + 120) % 12,
     q = d.replace(/\d/g, '');
-  return { r, q, n: N[r] + q };
+  // sostenidos o bemoles según el tono, como en la app: en Fa menor es Db, no C#
+  const k = M.mod(parseInt(AC[0].dataset.c) + tono);
+  return { r, q, n: M.nom(r, M.usaBem({ r: k, m: true })) + q };
 };
 // Nombre de una nota dentro de su acorde: la tercera de E es G#, no Ab
-function escribe(n, raiz) {
+function escribe(n, raiz, nombre) {
   const L = 'CDEFGAB',
     V = [0, 2, 4, 5, 7, 9, 11],
     d = (n - raiz + 12) % 12,
-    i = (L.indexOf(N[raiz][0]) + (d === 0 ? 0 : d < 5 ? 2 : 4)) % 7,
+    i = (L.indexOf(nombre[0]) + (d === 0 ? 0 : d < 5 ? 2 : 4)) % 7,
     alt = ((n - V[i] + 18) % 12) - 6;
   return L[i] + (alt > 0 ? '#' : 'b').repeat(Math.abs(alt));
 }
@@ -51,7 +52,7 @@ function pinta() {
   guitarra?.poner(
     M.postura(a, inst).map((t, k) => {
       const n = (t + M.INSTR[inst].mi[k]) % 12;
-      return { traste: t, nota: escribe(n, a.r), raiz: n === a.r };
+      return { traste: t, nota: escribe(n, a.r, a.n), raiz: n === a.r };
     }),
     inst === 'charango',
   );
