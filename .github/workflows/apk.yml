@@ -18,9 +18,12 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
+      # sin la firma propia, Android no deja instalar una versión encima de otra: mejor no publicar
       - name: Preparar la firma
-        if: env.FIRMA_P12 != ''
-        run: echo "$FIRMA_P12" | base64 -d > android/app/firma.p12
+        run: |
+          if [ -z "$FIRMA_P12" ] || [ -z "$CLAVE_FIRMA" ]; then echo "::error::Faltan los secretos FIRMA_P12 y CLAVE_FIRMA"; exit 1; fi
+          echo "$FIRMA_P12" | base64 -d > android/app/firma.p12
+          keytool -list -keystore android/app/firma.p12 -storepass:env CLAVE_FIRMA -alias ensayo
       - run: gradle -p android assembleRelease --no-daemon
       - run: cp android/app/build/outputs/apk/release/app-release.apk mussc.apk
       - uses: actions/upload-artifact@v4
