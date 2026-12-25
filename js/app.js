@@ -134,14 +134,14 @@
     if (M.soloAcordes(l)) {
       const n = /[(\[]?\s*[xX×]\s*(\d+)\s*[)\]]?\s*$/.exec(l.x),
         v = (n ? +n[1] : w.a && w.z ? w.a : 1) * (r?.v || 1);
-      if (v > 1) rep = `<b class="rep" title="Se toca ${v} veces">×${v}</b>`;
+      if (v > 1) rep = `<b class="rep" title="Se toca ${v} veces"><i>×${v}</i></b>`;
       if (n) l = { ...l, x: l.x.slice(0, n.index) };
     } else {
       r ||= { a: w.a, z: w.z };
       const q = Math.max(r.a, r.z),
         ra = (n, k) =>
           n
-            ? `<em class="rep ${k}" title="Lo que va entre estas rayas se canta ${q} veces">${n > 4 ? (k === 'ab' ? '//' : `// ×${n}`) : '/'.repeat(n)}</em>`
+            ? `<em class="rep ${k}" title="Lo que va entre estas rayas se canta ${q} veces"><i>${n > 4 ? (k === 'ab' ? '//' : `// ×${n}`) : '/'.repeat(n)}</i></em>`
             : '';
       abre = ra(r.a, 'ab');
       rep = ra(r.z, 'ci');
@@ -157,10 +157,11 @@
       let o = '',
         k = 0;
       for (const x of cs) {
-        o += esc(l.x.slice(k, x.p)) + chip(c, x, i, x.j);
+        const u = chip(c, x, i, x.j);
+        o += esc(l.x.slice(k, x.p)) + (rep && x === cs[cs.length - 1] ? `<span class="ju">${u}${rep}</span>` : u);
         k = x.p;
       }
-      return `<div class="${cls} sa" ${is}>${o.replace(/^\s*(intro|instr(umental)?|solo|final|puente)\.?\s*:\s*/i, '')}${esc(l.x.slice(k))}${rep}</div>`;
+      return `<div class="${cls} sa" ${is}>${o.replace(/^\s*(intro|instr(umental)?|solo|final|puente)\.?\s*:\s*/i, '')}${esc(l.x.slice(k))}</div>`;
     }
     if (!cs.length && !l.x.trim()) return `<div class="${cls} sinc" ${is}>${abre}${esc(l.x) || '&nbsp;'}${rep}</div>`;
     const pal = [...l.x.matchAll(/\s*\S+\s*/g)].map(m => [m.index, m.index + m[0].length]);
@@ -299,15 +300,18 @@
   };
   const porN = (n, b) =>
     n > 1 ? `<b class="vez tod" data-n="${n}" data-b="${b}" title="Toda la estrofa se canta ${n} veces">×${n}</b>` : '';
+  // las rayas que abren cuelgan al margen: así todos los versos empiezan en la misma línea
+  const canal = h => (h.includes('rep ab') ? ` cr${/<i>\/{3,}/.test(h) ? ' c3' : ''}` : '');
   const hoja = c => {
     const { bs } = partes(c);
-    return `<div class="hoja">${bs
+    const h = bs
       .map((b, n) => {
         const q = b.ins && !marca && (cuadro(c, n) || aMano(c, b)),
           p = !b.ins && renglones(c, b);
         return `<section class="parte${b.ins ? ' ins' : ''}"><h3>${esc(b.n)}</h3><div>${q || (p ? p.f.map(r => linea(c, c.ls[r.i[0]], r.i[0], r.a == null ? null : r)).join('') + porN(p.n, n) : b.l.map(i => linea(c, c.ls[i], i)).join(''))}</div></section>`;
       })
-      .join('')}</div>`;
+      .join('');
+    return `<div class="hoja${canal(h)}">${h}</div>`;
   };
   // Tramo de una parte sin letra: de dónde a dónde suena. t: una vuelta concreta; si no, la primera
   function tramo(c, n, t) {
@@ -831,11 +835,15 @@
         l.push({ ...v, t: l.length ? v.l[0].t : 0, nom: b.n, ins: 1 });
         continue;
       }
-      const u = M.pliega(
-          c.ls,
-          v.l.map(x => x.i),
-          { k: 1, marcas: !c.al },
-        ),
+      // un grupo de versos entre rayas solo se pliega si entra entero en la pantalla
+      const pl = k =>
+          M.pliega(
+            c.ls,
+            v.l.map(x => x.i),
+            { k, marcas: !c.al },
+          ),
+        en = pl(P.gl),
+        u = en.f.length <= P.gl ? en : pl(1),
         n = u.n * (L.length ? 1 : b.v || 1),
         // en trozos parejos: 5 líneas de a 4 son 3 y 2, no 4 y 1
         k = Math.ceil(u.f.length / P.gl),
@@ -860,7 +868,10 @@
     if (!g || !h) return;
     const sg = l[k + 1],
       sl = sg && !sg.ins && c.ls[sg.l[0].i].x.replace(/\/{2,}/g, '').trim();
-    h.innerHTML = `<div class="hoja gig${g.ins ? ' gi' : ''}"><header><b>${esc(g.nom)}</b><span>Pantalla ${k + 1} de ${l.length}</span>${g.w ? `<b class="vez">Vuelta ${g.w} de ${g.x}</b>` : porN(g.x || 1, g.n)}</header><div class="gc"><div>${(g.ins && (cuadro(c, g.n, g.l[0].t) || aMano(c, partes(c).bs[g.n]))) || g.l.map(x => linea(c, c.ls[x.i], x.i, x.r)).join('')}</div></div><footer>${sg ? `Sigue ${sl ? `<b>${esc(sl)}</b>` : `<b>${esc(sg.nom)}</b>`}` : 'Última parte'}</footer></div>`;
+    const q =
+      (g.ins && (cuadro(c, g.n, g.l[0].t) || aMano(c, partes(c).bs[g.n]))) ||
+      g.l.map(x => linea(c, c.ls[x.i], x.i, x.r)).join('');
+    h.innerHTML = `<div class="hoja gig${g.ins ? ' gi' : ''}${canal(q)}"><header><b>${esc(g.nom)}</b><span>Pantalla ${k + 1} de ${l.length}</span>${g.w ? `<b class="vez">Vuelta ${g.w} de ${g.x}</b>` : porN(g.x || 1, g.n)}</header><div class="gc"><div>${q}</div></div><footer>${sg ? `Sigue ${sl ? `<b>${esc(sl)}</b>` : `<b>${esc(sg.nom)}</b>`}` : 'Última parte'}</footer></div>`;
     ajustaG();
   }
   function ajustaG() {
@@ -874,7 +885,9 @@
       const m = (a + z) >> 1;
       h.style.setProperty('--fs', m + 'px');
       h.style.setProperty('--k', m / 26);
-      if (d.offsetHeight <= e.clientHeight && d.scrollWidth <= e.clientWidth + 1) a = m;
+      // y en los cuadros, que cada compás tenga sitio para sus acordes y sus pulsos
+      const cabe = [...d.querySelectorAll('.cmp')].every(x => x.clientWidth >= 4.2 * parseFloat(getComputedStyle(x).fontSize));
+      if (cabe && d.offsetHeight <= e.clientHeight && d.scrollWidth <= e.clientWidth + 1) a = m;
       else z = m;
     }
     h.style.setProperty('--fs', a + 'px');
