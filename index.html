@@ -10,51 +10,63 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mussc: app para ensayar con tu grupo</title>
 <meta name="description" content="Sube una canción y recibe la letra con sus acordes, los compases y la partitura de cada instrumento. App gratis para Android.">
-<meta name="theme-color" content="#1d1f23">
+<meta name="theme-color" content="#ffe14d">
 <meta property="og:site_name" content="Mussc"><meta property="og:locale" content="es_PE"><meta property="og:type" content="website"><meta property="og:title" content="Mussc: sube la canción y ponte a ensayar"><meta property="og:description" content="Sube el audio de una canción y recibe la letra con acordes, los compases y la partitura de cada instrumento. Gratis para Android y navegador."><meta property="og:url" content="https://s7ex-j.github.io/mussc/"><meta property="og:image" content="https://s7ex-j.github.io/mussc/img/web/vista.png"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Mussc: sube la canción y ponte a ensayar"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://s7ex-j.github.io/mussc/"><meta name="author" content="Jharol Vilca Ramos">
 <link rel="icon" href="img/icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/icono-192.png">
+<link rel="preload" href="img/web/guitarra.webp" as="image" media="(min-width:701px)" fetchpriority="high"><link rel="preload" href="img/web/guitarra-movil.webp" as="image" media="(max-width:700px)" fetchpriority="high">
 <link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/web.css">
 </head>
 <body>
-<div class="atril">
+<main>
+<div class="portada" id="portada">
+  <canvas id="guitarra" aria-hidden="true"></canvas>
+  <header class="cab">
+    <a class="marca" href="./"><img src="img/icono.svg" alt="" width="40" height="40">Mussc</a>
+    <nav aria-label="Secciones"><a href="#como">Cómo funciona</a><a href="#instalar">Instalar</a><a href="app.html">Abrir en el navegador</a></nav>
+  </header>
   <div class="hoja">
-    <header class="cab">
-      <a class="marca" href="./"><img src="img/icono.svg" alt="" width="36" height="36">Mussc</a>
-      <nav aria-label="Secciones"><a href="#como">Cómo funciona</a><a href="#instalar">Instalar</a><a href="app.html">Abrir en el navegador</a></nav>
-    </header>
     <h1 aria-label="Sube la canción y ponte a ensayar"><span class="ver" aria-hidden="true"><span class="ac" data-c="4m"><i>Sube</i></span> <span class="ac" data-c="0"><i>la canción</i></span></span><span class="ver" aria-hidden="true"><span class="ac" data-c="7"><i>y ponte</i></span> <span class="ac" data-c="2"><i>a ensayar</i></span></span></h1>
     <p class="entra">Mussc escucha la grabación y te da la letra con sus acordes, los compases y la partitura de cada instrumento. Tu grupo la recibe con un enlace.</p>
-    <div class="fila"><a class="bt" data-apk href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Instalar en Android</a><a class="bt claro" href="app.html">Abrir en el navegador</a></div>
-    <p class="menor">Gratis y sin cuenta. Android 8 o superior<span id="ver"></span>.</p>
+    <div class="fila"><a class="bt negro" data-apk href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Instalar en Android</a><a class="bt claro" href="app.html">Abrir en el navegador</a><p class="menor">Gratis y sin cuenta. Android 8 o superior<span id="ver"></span>.</p></div>
   </div>
-  <aside class="lado" aria-label="Prueba: toca los acordes del titular">
-    <div class="tarj"><b id="ya">Em</b><div id="dib"></div></div>
-    <div class="sig"><span>Sigue <b id="sig">C</b></span><div id="dibS"></div></div>
-    <div class="pul" id="pul" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i></div>
-    <div class="ctl">
-      <button type="button" class="play" id="play" aria-pressed="false">Tocar</button>
-      <div class="tono" role="group" aria-label="Tono"><button type="button" data-t="-1" aria-label="Bajar medio tono">−</button><span id="to" aria-live="polite">Em</span><button type="button" data-t="1" aria-label="Subir medio tono">+</button></div>
-    </div>
+  <div class="hueco" id="hueco"></div>
+  <div class="consola" role="group" aria-label="Prueba: toca los acordes del titular">
+    <button type="button" class="play" id="play" aria-pressed="false">Tocar</button>
+    <div class="tono" role="group" aria-label="Tono"><button type="button" data-t="-1" aria-label="Bajar medio tono">−</button><span id="to" aria-live="polite">Em</span><button type="button" data-t="1" aria-label="Subir medio tono">+</button></div>
     <div class="cual" role="group" aria-label="Instrumento"><button type="button" data-g="guitarra" aria-pressed="true">Guitarra</button><button type="button" data-g="charango" aria-pressed="false">Charango</button></div>
-  </aside>
+    <div class="postura" id="dib" aria-hidden="true"></div>
+    <p class="pista"><span class="raton">Haz clic en las cuerdas y arrastra para rasguear.</span><span class="dedo">Toca las cuerdas para rasguear.</span></p>
+  </div>
 </div>
 
-<main>
-<section class="ancho" id="como">
-  <h2>De la grabación al ensayo</h2>
-  <ol class="pasos">
-    <li><div class="dib onda" aria-hidden="true"></div><h3>Sube la canción</h3><p>Elige un audio del teléfono o compártelo desde otra app. No hace falta escribir nada.</p></li>
-    <li><div class="dib rejas" aria-hidden="true"><span><b>Em</b></span><span class="ya"><b>C</b></span><span><b>G</b></span><span><b>D</b></span></div><h3>Mussc la escucha</h3><p>Saca el tono, el pulso, los compases, los acordes y la letra. Tú corriges lo que haga falta.</p></li>
-    <li><div class="dib gente" aria-hidden="true"><span>Voz<i></i></span><span>Guitarra<i></i></span><span>Quena<i></i></span></div><h3>Pásasela al grupo</h3><p>Envía un enlace. Todos ven la misma canción, cada uno en su instrumento, y avanzan juntos.</p></li>
-  </ol>
+<section class="proceso" id="como">
+  <div class="fijo ancho">
+    <h2>De la grabación al ensayo</h2>
+    <div class="tira" id="tira" aria-hidden="true"></div>
+    <ol class="pasos" id="pasos">
+      <li class="ya"><h3>Sube la canción</h3><p>Elige un audio del teléfono o compártelo desde otra app. No hace falta escribir nada.</p></li>
+      <li><h3>Mussc la escucha</h3><p>Saca el tono, el pulso, los compases, los acordes y la letra. Tú corriges lo que haga falta.</p></li>
+      <li><h3>Pásasela al grupo</h3><p>Envía un enlace. Todos ven la misma canción, cada uno en su instrumento, y avanzan juntos.</p></li>
+    </ol>
+  </div>
 </section>
 
 <section class="oscura" id="toca">
+  <div class="ancho"><h2>La misma canción, cada uno con lo suyo</h2></div>
+  <ul class="arco" id="arco">
+      <li data-k="voz"><div class="tel"><img src="img/web/melodia-voz.webp" width="1688" height="780" loading="lazy" alt="La melodía de la voz: qué nota va en cada sílaba"></div></li>
+      <li data-k="guitarra"><div class="tel"><img src="img/web/melodia-guitarra.webp" width="1688" height="780" loading="lazy" alt="La melodía con la cuerda y el traste de cada nota en la guitarra"></div></li>
+      <li data-k="charango"><div class="tel"><img src="img/web/melodia-charango.webp" width="1688" height="780" loading="lazy" alt="La melodía con la cuerda y el traste de cada nota en el charango"></div></li>
+      <li data-k="bajo"><div class="tel"><img src="img/web/melodia-bajo.webp" width="1688" height="780" loading="lazy" alt="La línea del bajo con la cuerda y el traste de cada nota"></div></li>
+      <li data-k="piano"><div class="tel"><img src="img/web/melodia-piano.webp" width="1688" height="780" loading="lazy" alt="La melodía sobre el teclado del piano"></div></li>
+      <li data-k="quena"><div class="tel"><img src="img/web/melodia-quena.webp" width="1688" height="780" loading="lazy" alt="La melodía con los agujeros de la quena que se tapan en cada nota"></div></li>
+      <li data-k="zampona"><div class="tel"><img src="img/web/melodia-zampona.webp" width="1688" height="780" loading="lazy" alt="La melodía con los tubos de arca e ira de la zampoña"></div></li>
+  </ul>
   <div class="ancho">
-    <h2>¿Qué tocas?</h2>
-    <p class="entra">La misma canción, escrita para tu instrumento.</p>
-    <div class="ins" role="group" aria-label="Instrumento">
+    <p class="pie" id="pie" aria-live="polite">Cuerda y traste de cada nota.</p>
+    <div class="ins" role="group" aria-label="¿Qué tocas?">
+      <button type="button" data-i="voz" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.500" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21.500M8.500 21.500h7"/></svg><span>Voz</span></button>
       <button type="button" data-i="guitarra" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9V2.5M10.3 2.5h3.4M10.3 4.6h3.4"/><path d="M12 9c-2.6 0-4 1.3-4 2.9 0 1.1.6 1.6.6 2.3 0 .8-1.9 1.4-1.9 3.7 0 2.4 2.2 3.8 5.3 3.8s5.3-1.4 5.3-3.8c0-2.3-1.9-2.9-1.9-3.7 0-.7.6-1.2.6-2.3C16 10.300 14.6 9 12 9Z"/><circle cx="12" cy="15.300" r="1.600"/></svg><span>Guitarra</span></button>
       <button type="button" data-i="charango" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12V7.500"/><path d="M9.800 2.500h4.400l-.6 5h-3.200zM7.800 3.700h2.100M7.900 5.800h2.200M14.100 3.700h2.100M13.900 5.800h2.200"/><path d="M12 12c-1.900 0-2.800.9-2.800 1.900 0 1-1.200 1.500-1.200 3.500 0 2.300 1.700 3.800 4 3.800s4-1.500 4-3.800c0-2-1.200-2.500-1.200-3.500 0-1-.9-1.900-2.800-1.900Z"/><path d="M10.500 18.300h3"/></svg><span>Charango</span></button>
       <button type="button" data-i="bajo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 12V2.500h2V12M13 3.200h2M13 5.400h2M13 7.600h2"/><path d="M11 13.200c-1.200 0-1.800-1.700-3-1.700-1.400 0-1.700 1.500-1.200 2.900.4 1.200.1 1.900-.2 3-.6 2.500 1.700 4.300 5.200 4.300 3.700 0 6-1.700 5.400-4.200-.3-1.200-.8-1.800-.4-3 .3-1 0-1.900-1-1.900-1.200 0-1.600.6-2.800.6"/><path d="M10 16.300h4M10 18.600h4"/></svg><span>Bajo</span></button>
@@ -62,67 +74,68 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
       <button type="button" data-i="quena" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(38 12 12)"><path d="M9.700 1.800h1.100l1.200 1.600 1.200-1.600h1.100v20.400H9.700z"/><path d="M12 8v.01M12 10.700v.01M12 13.400v.01M12 16.100v.01M12 18.800v.01" stroke-width="2.100"/></g></svg><span>Quena</span></button>
       <button type="button" data-i="zampona" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3v17H3zM6 4h3v14.500H6zM9 4h3v12H9zM12 4h3v9.500h-3zM15 4h3v7.200h-3zM18 4h3v5h-3z"/><path d="M3 7.200h18"/></svg><span>Zampoña</span></button>
     </div>
-    <figure><div class="tel"><img id="foto" src="img/web/melodia-guitarra.webp" width="1688" height="780" alt="La melodía con la cuerda y el traste de cada nota en la guitarra"></div><figcaption id="pie" aria-live="polite">Cuerda y traste de cada nota.</figcaption></figure>
     <p class="menor">También saxo, trompeta y flauta.</p>
   </div>
 </section>
 
-<section class="ancho canta" id="canta">
-  <div class="dos"><h2>¿Cantas?</h2><p class="entra">El canto tiene su propio espacio: calientas con guía, ves tu afinación en vivo y aprendes la melodía sílaba por sílaba.</p></div>
-  <div class="vistas">
-    <article><div class="tel"><img src="img/web/melodia-voz.webp" width="1688" height="780" loading="lazy" alt="La melodía de la voz: qué nota va en cada sílaba"></div><h3>Qué nota va en cada sílaba</h3><p>Sigue la altura con la letra debajo, más lento si hace falta, y repite la parte que te cuesta.</p></article>
-    <article><div class="tel"><img src="img/web/voz.webp" width="1688" height="780" loading="lazy" alt="Ejercicio de arpegio con la voz dibujada sobre las notas"></div><h3>Calienta y mira tu afinación</h3><p>La app mide tu registro, arma una rutina de 5, 10 o 20 minutos y termina con la frase más alta de tu canción.</p></article>
+<section class="ancho momentos" id="momentos">
+  <h2>Lo que pasa en todo ensayo</h2>
+  <div class="lista">
+    <details name="momento" open>
+      <summary><h3>Letra para leer de lejos</h3></summary>
+      <div class="dentro"><p>Una estrofa por pantalla, tan grande como quepa. Cambia sola con la música, para quien no ve bien o comparte la tele.</p><div class="tel"><img src="img/web/gigante.webp" width="1688" height="780" loading="lazy" alt="Una estrofa completa en letra grande con sus acordes"></div></div>
+    </details>
+    <details name="momento">
+      <summary><h3>La entrada que siempre falla</h3></summary>
+      <div class="dentro"><p>Repite esos compases, baja la velocidad o deja que la app te espere mientras tocas. Ves el acorde de ahora, el que sigue y en qué pulso cambia.</p><div class="tel"><img src="img/web/practica.webp" width="1688" height="780" loading="lazy" alt="Práctica con los compases, los acordes y la letra debajo"></div></div>
+    </details>
+    <details name="momento">
+      <summary><h3>Tu parte, sin el original encima</h3></summary>
+      <div class="dentro"><p>Baja la guitarra de la grabación y tócala tú. Voz, bajo, batería, guitarra y piano van por separado, cada uno con su volumen.</p><div class="tel"><img src="img/web/mezclador.webp" width="1688" height="780" loading="lazy" alt="Volumen de cada pista: batería, bajo, otros, voz y guitarra"></div></div>
+    </details>
+    <details name="momento">
+      <summary><h3>Calentar antes de cantar</h3></summary>
+      <div class="dentro"><p>Mussc mide tu registro y arma una rutina de 5, 10 o 20 minutos. Tu voz se dibuja sobre las notas y ves si estás afinado.</p><div class="tel"><img src="img/web/voz.webp" width="1688" height="780" loading="lazy" alt="Ejercicio de arpegio con la voz dibujada sobre las notas"></div></div>
+    </details>
+    <details name="momento">
+      <summary><h3>Por qué ese acorde y no otro</h3></summary>
+      <div class="dentro"><p>Cada nota en su altura y con su color, qué acordes descansan y cuáles empujan, y el camino de la canción en el círculo de quintas.</p><div class="tel"><img src="img/web/armonia.webp" width="1688" height="780" loading="lazy" alt="Notas de cada instrumento en colores, acordes con su grado y mapa del círculo de quintas"></div></div>
+    </details>
+    <details name="momento">
+      <summary><h3>Quién viene el sábado</h3></summary>
+      <div class="dentro"><p>Repertorio, próximos ensayos y quién toca qué. Los teléfonos se conectan directo entre ellos: no hay servidor que guarde tus canciones.</p><div class="tel"><img src="img/web/inicio.webp" width="1688" height="780" loading="lazy" alt="Inicio de un grupo con su próximo ensayo y sus integrantes"></div></div>
+    </details>
   </div>
-</section>
-
-<section class="ancho practica">
-  <div class="dos"><h2>Practica por compases</h2><p class="entra">Mira el acorde de ahora, el que sigue y en qué pulso cambia. Baja la velocidad, repite una parte o deja que la app te espere mientras tocas.</p></div>
-  <div class="tel"><img src="img/web/practica.webp" width="1688" height="780" loading="lazy" alt="Práctica con los compases, los acordes y la letra debajo"></div>
-</section>
-
-<section class="oscura armo">
-  <div class="ancho">
-    <div class="dos"><h2>Mira la armonía</h2><p class="entra">Cada nota en su altura y con su color, los acordes que descansan y los que empujan, y el camino de la canción en el círculo de quintas. Avanza con la grabación.</p></div>
-    <div class="tel"><img src="img/web/armonia.webp" width="1688" height="780" loading="lazy" alt="Notas de cada instrumento en colores, acordes con su grado y mapa del círculo de quintas"></div>
-  </div>
-</section>
-
-<section class="ancho practica">
-  <div class="dos"><h2>Letra gigante</h2><p class="entra">Una estrofa por pantalla, tan grande como quepa. Cambia sola con la música, para quien lee de lejos o no ve bien.</p></div>
-  <div class="tel"><img src="img/web/gigante.webp" width="1688" height="780" loading="lazy" alt="Una estrofa completa en letra grande con sus acordes"></div>
 </section>
 
 <section class="papeles">
   <div class="ancho">
-    <div><h2>Llévate la partitura en PDF</h2><p class="entra">Lista para imprimir en A4. Guitarra, charango y bajo llevan tablatura; la zampoña, sus tubos; el piano, dos manos. También hay una guía de voz con el rasgueo y la partitura de toda la banda.</p><p>También se descarga en MusicXML, y puedes subir la tuya en MusicXML o MIDI.</p></div>
-    <img class="pagina" src="img/web/hoja-pdf.webp" width="910" height="1287" loading="lazy" alt="Partitura de guitarra con tablatura, en una hoja A4">
+    <div><h2>Y si prefieres papel, imprímela</h2><p class="entra">PDF en A4, escrito para quien lo va a leer.</p>
+      <dl><div><dt>Guitarra, charango y bajo</dt><dd>con tablatura</dd></div><div><dt>Piano</dt><dd>a dos manos</dd></div><div><dt>Zampoña</dt><dd>con sus tubos</dd></div><div><dt>Voz</dt><dd>con letra y rasgueo</dd></div><div><dt>Toda la banda</dt><dd>en una sola partitura</dd></div></dl>
+      <p>También se descarga en MusicXML, y puedes subir la tuya en MusicXML o MIDI.</p></div>
+    <div class="mesa"><img class="pagina" src="img/web/hoja-pdf.webp" width="910" height="1287" loading="lazy" alt="Partitura de guitarra con tablatura, en una hoja A4"></div>
   </div>
-</section>
-
-<section class="ancho par">
-  <article class="gris"><h2>Quita un instrumento y tócalo tú</h2><p>Separa voz, guitarra, bajo, batería y piano, cada uno con su volumen.</p><div class="tel"><img src="img/web/mezclador.webp" width="1688" height="780" loading="lazy" alt="Volumen de cada pista: batería, bajo, otros, voz y guitarra"></div></article>
-  <article class="azul"><h2>El grupo, ordenado</h2><p>Repertorio, próximos ensayos y quién toca qué. Los teléfonos se conectan directo entre ellos: no hay servidor que guarde tus canciones.</p><div class="tel"><img src="img/web/inicio.webp" width="1688" height="780" loading="lazy" alt="Inicio de un grupo con su próximo ensayo y sus integrantes"></div></article>
 </section>
 
 <section class="instala" id="instalar">
   <div class="ancho">
     <div>
-      <h2>Instala la app</h2>
-      <ol class="pasos uno">
+      <h2>Llévala al próximo ensayo</h2>
+      <div class="fila"><a class="bt negro" href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Descargar para Android</a><a class="lin" href="https://github.com/s7ex-j/mussc/releases">Ver versiones</a></div>
+      <ol class="uno">
         <li><h3>Descarga el archivo</h3><p>Pesa unos 20 MB.</p></li>
         <li><h3>Ábrelo y da permiso</h3><p>No está en Play Store, así que Android te pedirá permitir que el navegador instale apps. Es normal la primera vez.</p></li>
         <li><h3>Toca Instalar</h3><p>Las mejoras llegan casi siempre solas al abrirla con internet.</p></li>
       </ol>
-      <div class="fila"><a class="bt negro" href="https://github.com/s7ex-j/mussc/releases/latest/download/mussc.apk">Descargar APK</a><a class="lin" href="https://github.com/s7ex-j/mussc/releases">Ver versiones</a></div>
-      <p class="menor">Para sacar la letra, la app descarga unos 700 MB una sola vez y conviene un teléfono con 4 GB de memoria o más. Basta con que lo haga una persona del grupo.</p>
+      <p>Para sacar la letra, la app descarga unos 700 MB una sola vez y conviene un teléfono con 4 GB de memoria o más. Basta con que lo haga una persona del grupo.</p>
     </div>
     <figure class="qr"><img src="img/web/qr.svg" width="220" height="220" alt="Código QR que abre esta página"><figcaption>¿Estás en la computadora? Escanéalo con tu Android.</figcaption></figure>
   </div>
 </section>
 
-<section class="ancho">
-  <h2>¿App o navegador?</h2>
-  <p class="entra">En Android, la app. En iPhone o computadora, el navegador: es el mismo grupo y las mismas canciones.</p>
+<section class="ancho donde">
+  <h2>¿Sin Android?</h2>
+  <p class="entra">Usa el navegador en iPhone o computadora: es el mismo grupo y las mismas canciones.</p>
   <div class="tabla"><table>
     <thead><tr><td></td><th scope="col">App de Android</th><th scope="col">PC</th><th scope="col">iPhone</th></tr></thead>
     <tbody>
@@ -135,7 +148,6 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
   </table></div>
   <p class="nota"><b>Revisa antes de pasarla al grupo.</b> Lo que saca es un buen borrador, no la última palabra. Acierta más con grabaciones claras y menos con mucha percusión o voces encima.</p>
 </section>
-
 </main>
 
 <footer>
@@ -147,175 +159,6 @@ if (window.Equipo || /^#(inicio|canciones|voz|c-|g=|compartido)/.test(location.h
 </footer>
 
 <script src="js/musica.js"></script>
-<script>
-const $ = s => document.querySelector(s),
-  todos = s => [...document.querySelectorAll(s)],
-  N = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-
-// ---- el titular es una canción: cambia de tono, muestra la postura y suena
-const AC = todos('.ac');
-let tono = 0,
-  inst = 'guitarra',
-  va = 0;
-const acorde = i => {
-  const d = AC[i % 4].dataset.c,
-    r = (parseInt(d) + tono + 120) % 12,
-    q = d.replace(/\d/g, '');
-  return { r, q, n: N[r] + q };
-};
-function dibujo(a) {
-  const f = M.postura(a, inst),
-    p = f.filter(x => x > 0),
-    b = Math.max(0, ...p) > 4 ? Math.min(...p) : 1,
-    x = i => 20 + i * 15,
-    y = k => 20 + k * 19,
-    w = (f.length - 1) * 15,
-    en = f.map((v, i) => (v === Math.min(...p) ? i : -1)).filter(i => i >= 0),
-    ceja = !f.includes(0) && p.length > 3 && en.length > 1;
-  let g = b === 1 ? `<rect x="19" y="16" width="${w + 2}" height="5" rx="1.5" fill="currentColor"/>` : `<text x="2" y="35" font-size="14" font-weight="700" fill="currentColor">${b}</text>`;
-  for (let k = 0; k < 5; k++) g += `<path d="M20 ${y(k)}h${w}" stroke="currentColor" opacity=".4"/>`;
-  f.forEach((_, i) => (g += `<path d="M${x(i)} 20v76" stroke="currentColor" opacity=".4"/>`));
-  if (ceja) g += `<path d="M${x(en[0])} ${y(Math.min(...p) - b) + 9.5}H${x(en.at(-1))}" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>`;
-  f.forEach((v, i) => {
-    g += v > 0 ? `<circle cx="${x(i)}" cy="${y(v - b) + 9.5}" r="7" fill="currentColor"/>` : v === 0 ? `<circle cx="${x(i)}" cy="9" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/>` : `<path d="M${x(i) - 3.5} 5.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.7"/>`;
-  });
-  return `<svg viewBox="0 0 ${w + 32} 100" aria-hidden="true">${g}</svg>`;
-}
-function pinta() {
-  AC.forEach((e, i) => (e.dataset.v = acorde(i).n));
-  AC.forEach((e, i) => e.classList.toggle('ya', i === va));
-  $('#to').textContent = acorde(0).n;
-  $('#ya').textContent = acorde(va).n;
-  $('#sig').textContent = acorde(va + 1).n;
-  $('#dib').innerHTML = dibujo(acorde(va));
-  $('#dibS').innerHTML = dibujo(acorde(va + 1));
-}
-pinta();
-for (const b of todos('[data-t]')) b.onclick = () => ((tono += +b.dataset.t), pinta());
-for (const b of todos('[data-g]'))
-  b.onclick = () => {
-    inst = b.dataset.g;
-    todos('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    pinta();
-  };
-
-// Cuerda pulsada (Karplus-Strong), calculada una vez por nota
-let cx, sal, t0, reloj, cuadro, prox;
-const NEGRA = 0.6,
-  cuerdas = {};
-function cuerda(m) {
-  if (cuerdas[m]) return cuerdas[m];
-  const sr = cx.sampleRate,
-    n = Math.round(sr / (440 * 2 ** ((m - 69) / 12))),
-    b = cx.createBuffer(1, sr * 1.6, sr),
-    d = b.getChannelData(0);
-  let u = 0;
-  for (let i = 0; i < n; i++) d[i] = u = 0.55 * u + 0.45 * (Math.random() * 2 - 1);
-  for (let i = n; i < d.length; i++) d[i] = 0.4975 * (d[i - n] + d[Math.max(0, i - n - 1)]);
-  for (let i = 0; i < d.length; i++) d[i] *= Math.min(1, (d.length - i) / 4000);
-  return (cuerdas[m] = b);
-}
-function rasga(i, t, sube, fu) {
-  const f = M.postura(acorde(i), inst),
-    ns = f.map((v, k) => (v == null ? null : v + M.INSTR[inst].mi[k])).filter(v => v != null);
-  if (sube) ns.reverse().splice(4);
-  ns.forEach((m, k) => {
-    const s = cx.createBufferSource(),
-      g = cx.createGain();
-    s.buffer = cuerda(m);
-    g.gain.setValueAtTime(fu, t + k * 0.012);
-    s.connect(g).connect(sal);
-    s.start(t + k * 0.012);
-  });
-}
-// golpes de cada compás: tiempo en negras, si va hacia arriba, fuerza
-const RAS = [[0, 0, 0.34], [1, 0, 0.2], [1.5, 1, 0.16], [2.5, 1, 0.16], [3, 0, 0.22], [3.5, 1, 0.16]];
-function para() {
-  clearInterval(reloj);
-  cancelAnimationFrame(cuadro);
-  sal?.gain.setTargetAtTime(0, cx.currentTime, 0.05);
-  sal = null;
-  AC.forEach(e => e.style.removeProperty('--p'));
-  todos('#pul i').forEach(e => (e.className = ''));
-  $('#play').textContent = 'Tocar';
-  $('#play').setAttribute('aria-pressed', false);
-  va = 0;
-  pinta();
-}
-$('#play').onclick = () => {
-  if (sal) return para();
-  cx ||= new AudioContext();
-  cx.resume();
-  sal = cx.createGain();
-  sal.connect(cx.destination);
-  t0 = cx.currentTime + 0.12;
-  prox = 0;
-  $('#play').textContent = 'Parar';
-  $('#play').setAttribute('aria-pressed', true);
-  const pone = () => {
-    while (t0 + prox * 4 * NEGRA < cx.currentTime + 0.4) {
-      for (const [b, s, f] of RAS) rasga(prox, t0 + (prox * 4 + b) * NEGRA, s, f);
-      prox++;
-    }
-  };
-  pone();
-  reloj = setInterval(pone, 100);
-  const sigue = () => {
-    const p = Math.max(0, (cx.currentTime - t0) / NEGRA),
-      i = Math.floor(p / 4) % 4;
-    if (i !== va) {
-      va = i;
-      pinta();
-    }
-    AC.forEach((e, k) => e.style.setProperty('--p', k < i ? 1 : k > i ? 0 : ((p % 4) / 4).toFixed(3)));
-    todos('#pul i').forEach((e, k) => (e.className = k === Math.floor(p % 4) ? 'ya' : ''));
-    cuadro = requestAnimationFrame(sigue);
-  };
-  sigue();
-};
-document.addEventListener('visibilitychange', () => document.hidden && sal && para());
-$('.onda').innerHTML = Array.from({ length: 34 }, (_, i) => `<i style="height:${Math.round(18 + 78 * Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.23)))}%"></i>`).join('');
-
-const PIE = {
-  guitarra: ['Cuerda y traste de cada nota.', 'La melodía con la cuerda y el traste de cada nota en la guitarra'],
-  charango: ['Cuerda y traste de cada nota.', 'La melodía con la cuerda y el traste de cada nota en el charango'],
-  bajo: ['La línea del bajo, en sus cuatro cuerdas.', 'La línea del bajo con la cuerda y el traste de cada nota'],
-  piano: ['La tecla de cada nota.', 'La melodía sobre el teclado del piano'],
-  quena: ['Los agujeros que se tapan en cada nota.', 'La melodía con los agujeros de la quena que se tapan en cada nota'],
-  zampona: ['Qué tubo soplar, en el arca o en la ira.', 'La melodía con los tubos de arca e ira de la zampoña'],
-};
-let pedido = 0;
-for (const b of todos('[data-i]')) {
-  const im = new Image(),
-    ruta = `img/web/melodia-${b.dataset.i}.webp`,
-    baja = () => (im.src ||= ruta);
-  b.onpointerdown = baja;
-  b.onclick = async () => {
-    const yo = ++pedido;
-    todos('[data-i]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    $('#toca figure').classList.add('espera');
-    baja();
-    // la imagen y su texto cambian juntos, cuando la captura ya se descargó
-    await im.decode().catch(() => {});
-    if (yo !== pedido) return;
-    $('#foto').src = ruta;
-    [$('#pie').textContent, $('#foto').alt] = PIE[b.dataset.i];
-    $('#toca figure').classList.remove('espera');
-  };
-  b.trae = baja;
-}
-// las demás se descargan al acercarse a la sección, para que cambien al instante
-new IntersectionObserver((e, o) => e.some(x => x.isIntersecting) && (o.disconnect(), todos('[data-i]').forEach(b => b.trae())), { rootMargin: '600px' }).observe($('#toca'));
-
-// Fuera de Android el botón lleva a las instrucciones y al código QR
-if (!/Android/i.test(navigator.userAgent)) $('[data-apk]').href = '#instalar';
-if (/iPhone|iPad/.test(navigator.userAgent)) for (const b of todos('.hoja .bt')) b.classList.toggle('claro');
-fetch('https://api.github.com/repos/s7ex-j/mussc/releases/latest')
-  .then(r => (r.ok ? r.json() : null))
-  .then(r => {
-    if (/^v[\d.]+$/.test(r?.tag_name)) $('#ver').textContent = `, versión ${r.tag_name.slice(1)}`;
-  })
-  .catch(() => {});
-</script>
+<script src="js/pagina.js"></script>
 </body>
 </html>

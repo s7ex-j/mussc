@@ -90,6 +90,7 @@ flowchart LR
 | Archivo | Contenido |
 | --- | --- |
 | `index.html`, `app.html` | Página de presentación y la app |
+| `js/pagina.js`, `web/guitarra.js` | La página y su guitarra 3D, que se empaqueta en `vendor/guitarra.js` |
 | `js/motor.js` | Pulso, croma, acordes por Viterbi, melodía (YIN) y cambio de tono por WSOLA |
 | `js/musica.js` | Teoría: tonos, capo, digitaciones, lectura y escritura de hojas |
 | `js/oido.js`, `js/letra.js` | Modelos en el navegador: compases, separación, notas y transcripción |
