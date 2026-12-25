@@ -289,6 +289,36 @@ const Lienzo = (() => {
     g.fill();
   };
 
+  // Toda la canción de un vistazo: el color es el acorde y la altura, la tensión
+  function entera(g, W, H, t, d) {
+    const X = q => (q / (d.fin || 1)) * W,
+      hT = 18,
+      al = [0.42, 0.7, 1],
+      ia = d.en(t);
+    g.clearRect(0, 0, W, H);
+    d.as.forEach((e, i) => {
+      const x = X(e.t),
+        w = X(e.z) - x,
+        h = (H - hT) * al[NIV[e.f.f]];
+      g.fillStyle = col(e.a.r, i === ia ? 1 : e.z <= t ? 0.32 : 0.62);
+      g.fillRect(x, H - h, Math.max(1, w - 1), h);
+    });
+    g.font = '600 13px Figtree';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    d.partes.forEach((p, i) => {
+      const x = X(p.t),
+        q = X(d.partes[i + 1]?.t ?? d.fin) - x - 8,
+        ya = t >= p.t && t < (d.partes[i + 1]?.t ?? d.fin);
+      g.fillStyle = '#ffffff40';
+      if (x > 2) g.fillRect(x - 1, 2, 1, H - 2);
+      g.fillStyle = ya ? '#f4f5f6' : '#b9bec7';
+      if (g.measureText(p.n).width <= q) g.fillText(p.n, x + 4, hT / 2);
+    });
+    g.fillStyle = '#fff';
+    g.fillRect(X(t) - 1, 0, 2.5, H);
+  }
+
   // ---- mapa de los acordes en el círculo de quintas
   const geo = L => {
     const c = L / 2,
@@ -398,6 +428,6 @@ const Lienzo = (() => {
       }
     return null;
   }
-  return { prepara, dibuja, mapa, toque, casa, lug, aT, col, seg };
+  return { prepara, dibuja, entera, mapa, toque, casa, lug, aT, col, seg };
 })();
 if (typeof module !== 'undefined') module.exports = Lienzo;

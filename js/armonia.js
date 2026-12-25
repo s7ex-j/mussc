@@ -53,6 +53,68 @@ const Armonia = (() => {
     return 'Viene de fuera del tono: da un color distinto.';
   }
 
+  // Cómo pasa cada nota de un acorde al siguiente: [{ de, a, d }], d en semitonos por el camino más corto
+  const cambio = (a, b) => {
+    const us = new Set();
+    return notas(b).map(x => {
+      const l = notas(a).map(y => ({ de: y, a: x, d: M.mod(x - y + 6) - 6 })),
+        v = q => Math.abs(q.d) + (us.has(q.de) ? 0.5 : 0), // a igual distancia, la nota que aún no se movió
+        m = l.reduce((m, q) => (v(q) < v(m) ? q : m));
+      us.add(m.de);
+      return m;
+    });
+  };
+  // Notas para tocar encima: las cinco que casi nunca chocan y las siete del tono
+  const escala = k => ({
+    p: (k.m ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9]).map(x => M.mod(x + k.r)),
+    e: (k.m ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(x => M.mod(x + k.r)),
+  });
+  // Vueltas conocidas, por sus grados sin séptimas
+  const FAMA = {
+    'I V vi IV': 'La vuelta más usada del pop',
+    'vi IV I V': 'La vuelta del pop, empezando en menor',
+    'I vi IV V': 'Vuelta de balada de los cincuenta',
+    'I IV V': 'Los tres acordes de siempre',
+    'I IV V IV': 'Los tres acordes de siempre',
+    'i VII VI V': 'Cadencia andaluza',
+    'i VI III VII': 'La vuelta del pop, empezando en menor',
+    'i iv V': 'Los tres acordes de siempre, en menor',
+    'i iv v': 'Los tres acordes de siempre, en menor',
+    'ii V I': 'Dos, cinco, uno: la cadencia del jazz',
+  };
+  // Progresiones que vuelven a lo largo de la canción. as: [{ g: grado, s: acorde }] sin repetidos seguidos.
+  // Devuelve [{ l: largo, en: [lugares], fama }], la que más canción cubre primero
+  function vueltas(as, tope = 3) {
+    const o = [],
+      us = new Set();
+    for (let q = 0; q < tope; q++) {
+      let mj = null;
+      for (let l = 3; l <= 8; l++)
+        for (let i = 0; i + l <= as.length; i++) {
+          const c = as.slice(i, i + l).map(x => x.s);
+          // una vuelta que ya es otra repetida no aporta nada
+          if ([1, 2, 3, 4].some(p => p < l && l % p === 0 && c.every((x, k) => x === c[k % p]))) continue;
+          const en = [];
+          for (let j = i; j + l <= as.length; j++)
+            if (c.every((x, k) => as[j + k].s === x && !us.has(j + k))) {
+              en.push(j);
+              j += l - 1;
+            }
+          if (en.length < 2) continue;
+          const v = en.length * l - l * 0.9 + (l === 4 ? 0.5 : 0);
+          if (!mj || v > mj.v) mj = { v, l, en };
+        }
+      if (!mj) break;
+      mj.en.forEach(j => Array.from({ length: mj.l }, (_, k) => us.add(j + k)));
+      const g = as
+        .slice(mj.en[0], mj.en[0] + mj.l)
+        .map(x => x.g.replace(/[^ivIV♭♯°]/g, ''))
+        .join(' ');
+      o.push({ l: mj.l, en: mj.en, fama: FAMA[g] || '' });
+    }
+    return o;
+  }
+
   // Compases iguales seguidos se escriben una vez. ms: firma de cada compás.
   // Devuelve grupos [{ a, l, n }]: desde el compás a, l compases que suenan n veces
   function dobla(ms) {
@@ -130,6 +192,6 @@ const Armonia = (() => {
       al = M.mod(m - S[q] + 6) - 6;
     return Math.abs(al) > 1 ? n : L[q] + (al === 1 ? '#' : al === -1 ? 'b' : '');
   }
-  return { notas, menor, dism, romano, funcion, comunes, frase, dobla, silabas, deletrea, NOM };
+  return { notas, menor, dism, romano, funcion, comunes, frase, cambio, escala, vueltas, dobla, silabas, deletrea, NOM };
 })();
 if (typeof module !== 'undefined') module.exports = Armonia;

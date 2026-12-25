@@ -17,6 +17,10 @@ Es gratis y no pide cuenta.
 | <img src="img/web/partitura-guitarra.webp" alt="Partitura de guitarra con tablatura y cursor"> | <img src="img/web/melodia-quena.webp" alt="Agujeros de la quena que se tapan en cada nota"> |
 | **Armonía: notas, tensión y círculo de quintas** | **Calentamiento con la afinación en vivo** |
 | <img src="img/web/armonia.webp" alt="Notas de cada instrumento en colores y mapa de acordes"> | <img src="img/web/voz.webp" alt="Ejercicio de arpegio con la voz dibujada sobre las notas"> |
+
+| **Guía para cantar: por dónde sube y baja la melodía** |
+| --- |
+| <img src="img/web/canto.webp" width="640" alt="Camino de la melodía con sus sílabas, la nota de ahora y hacia dónde va la siguiente"> |
 | **Volumen de cada instrumento** | **Grupo y agenda** |
 | <img src="img/web/mezclador.webp" alt="Mezclador con una pista por instrumento"> | <img src="img/web/inicio.webp" alt="Próximo ensayo, repertorio e integrantes"> |
 
@@ -50,6 +54,7 @@ Las capturas muestran una canción de ejemplo.
 - Rutinas guiadas de 5, 10 y 20 minutos, y una para enfriar. Suben solo hasta donde llega tu voz.
 - 19 ejercicios sueltos de aire, registro, dicción, agilidad y afinación, más la frase más alta de tu canción.
 - Tu voz dibujada sobre las notas, con el porcentaje afinado al terminar.
+- **Practicar → Cantar:** el camino de la melodía con sus sílabas, cuánto subir o bajar en cada nota y dónde tomar aire. Con el micrófono (y audífonos) te dice si vas alto o bajo, y califica cada frase.
 
 **Para entender la canción**
 - Cada nota en su altura y con su color, llena si es del acorde y hueca si va de paso.
@@ -100,7 +105,7 @@ flowchart LR
 | `js/pistas.js`, `js/arreglo.js` | Pistas, mezclador y arreglo para cada instrumento |
 | `js/partitura.js`, `js/pdf.js`, `js/practica.js` | MusicXML, MIDI, PDF vectorial y práctica |
 | `js/armonia.js`, `js/lienzo.js` | Grados, funciones, repeticiones y el dibujo de la armonía |
-| `js/voz.js` | Rutinas de voz y afinación con el micrófono |
+| `js/voz.js`, `js/canto.js` | Rutinas de voz, afinación con el micrófono y guía para cantar |
 | `js/datos.js` | Guardado en el equipo, registros firmados y conexión del grupo |
 | `js/nube.js`, `nube/` | Motor opcional y experimental en tu propia cuenta de Modal ([guía](nube/README.md)) |
 | `android/` | App Android; el análisis nativo está en `Oido.java` |

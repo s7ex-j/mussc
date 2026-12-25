@@ -1,4 +1,4 @@
-// Práctica individual: acordes con sus compases, melodía según el instrumento, o la partitura que avanza sola.
+// Práctica individual: acordes con sus compases, melodía según el instrumento, guía para cantar, partitura o armonía.
 const Practica = (() => {
   const el = document.querySelector('#practica');
   const F = { src: 'guia', vel: 1, tab: 'acordes', hoja: null, parte: null, facil: true }; // lo que se recuerda entre canciones
@@ -21,6 +21,7 @@ const Practica = (() => {
     suena = new Map(),
     izqM = new Set(),
     mic = null,
+    voz = null, // micrófono de la guía de canto: aquí la canción no espera a nadie
     midi = null;
   const une = u => (U = u);
   const $ = s => el.querySelector(s),
@@ -68,6 +69,11 @@ const Practica = (() => {
     } else n = Arreglo.notas(c, k);
     return n.map(x => ({ ...x, m: x.m + (k === 'subida' ? (c.semis || 0) + dx : U.difAudio(c) + dx) }));
   }
+  // lo que canta la voz, o la melodía de la partitura que se subió
+  const cantables = () => {
+    const k = ['voz', 'subida'].find(x => partes().some(p => p[0] === x));
+    return k ? oidas(k) : [];
+  };
   // la canción en el tono de esta práctica
   let cx,
     cp = 0, // capo
@@ -95,7 +101,8 @@ const Practica = (() => {
       return e.ms.map((m, q) => ({ t, d, m, cu: e.cu?.[q], i }));
     });
     pasos = [];
-    if (F.tab === 'melodia' || (F.tab === 'partitura' && vis.hoja === 'mel'))
+    if (F.tab === 'canto') for (const n of cantables()) pasos.push({ t: n.t, d: n.d, ms: [n.m] });
+    else if (F.tab === 'melodia' || (F.tab === 'partitura' && vis.hoja === 'mel'))
       for (const n of N) {
         if (pasos[n.i]) pasos[n.i].ms.push(n.m + cp);
         else pasos[n.i] = { t: n.t, d: n.d, ms: [n.m + cp] };
@@ -125,6 +132,7 @@ const Practica = (() => {
   const TABS = [
     ['acordes', 'Acordes'],
     ['melodia', 'Melodía'],
+    ['canto', 'Cantar'],
     ['partitura', 'Partitura'],
     ['armonia', 'Armonía'],
   ];
@@ -154,16 +162,16 @@ const Practica = (() => {
       cp = U.capo(c),
       src = [
         U.audio(c) && ['cancion', 'La canción'],
-        ['guia', F.tab === 'acordes' ? 'Los acordes' : 'Las notas'],
+        ['guia', F.tab === 'acordes' ? 'Los acordes' : F.tab === 'canto' ? 'La melodía' : 'Las notas'],
         ['nada', 'Sin guía'],
       ].filter(Boolean);
     if (vis.hoja == null)
       vis.hoja = ['ac', 'guia', 'banda'].includes(F.hoja) ? F.hoja : c.par ? 'par' : partes().length ? 'mel' : 'ac';
     prepara();
-    el.innerHTML = `<div class="pArr"><div><h2>${U.esc(c.titulo)}</h2><small>${I().n}${cp && F.tab === 'acordes' ? `, capo en traste ${cp}` : ''}, suena en ${U.nt(tono())}</small></div><span id="pTon"></span><div class="segm" role="group" aria-label="Qué practicar">${TABS.map(([i, n]) => `<button data-p="tab" data-k="${i}" aria-pressed="${F.tab === i}">${n}</button>`).join('')}</div>${U.pantalla()}${bi('x', 'Salir de la práctica', 'data-p="cerrar"')}</div><div id="pv" class="pv ${F.tab}"></div>
+    el.innerHTML = `<div class="pArr"><div><h2>${U.esc(c.titulo)}</h2><small>${F.tab === 'canto' ? 'Tu voz' : I().n}${cp && F.tab === 'acordes' ? `, capo en traste ${cp}` : ''}, suena en ${U.nt(tono())}</small></div><span id="pTon"></span><div class="segm" role="group" aria-label="Qué practicar">${TABS.map(([i, n]) => `<button data-p="tab" data-k="${i}" aria-pressed="${F.tab === i}">${n}</button>`).join('')}</div>${U.pantalla()}${bi('x', 'Salir de la práctica', 'data-p="cerrar"')}</div><div id="pv" class="pv ${F.tab}"></div>
     <div class="pAba"><button class="f play" data-p="anda"></button>${bi('rotate-ccw', 'Volver 5 segundos', 'data-p="atras"')}<input type="range" id="pLin" class="linea" min="0" max="${Math.max(1, U.fin(c)).toFixed(1)}" step="0.1" value="${t}" aria-label="Momento de la canción"><span id="pT"></span>
     <label class="mini"><span>Oír</span><select id="pSrc">${src.map(([v, n]) => `<option value="${v}" ${v === F.src ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="mini"><span>Velocidad</span><select id="pVel">${[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map(v => `<option value="${v}" ${v === F.vel ? 'selected' : ''}>${Math.round(v * 100)} %</option>`).join('')}</select></label>
-    ${U.pistas(c) ? '<button class="red" data-a="mezclador" aria-label="Mezclar las pistas" title="Mezclar las pistas">' + U.ic('git-compare') + '</button>' : ''}${bi('metronome', 'Metrónomo', 'data-p="clic"', clic())}${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
+    ${U.pistas(c) ? '<button class="red" data-a="mezclador" aria-label="Mezclar las pistas" title="Mezclar las pistas">' + U.ic('git-compare') + '</button>' : ''}${bi('metronome', 'Metrónomo', 'data-p="clic"', clic())}${bi('repeat', 'Repetir estos compases', 'data-p="bucle"', !!buc)}${F.tab === 'canto' ? '' : bi('mic', 'Escuchar mi instrumento y esperarme', 'data-p="mic"', !!mic)}${mdi && F.tab !== 'canto' ? bi('keyboard-music', 'Conectar un teclado MIDI', 'data-p="midi"', !!midi) : ''}</div>`;
     VISTA[F.tab]();
     bot();
     prog = -1;
@@ -202,7 +210,7 @@ const Practica = (() => {
           'Para practicar con los compases, la canción necesita audio o tiempos. Agrega el audio y vuelve.',
         ));
       $('#pv').innerHTML =
-        `<aside><div id="pA"></div><div class="sgte"><small>Sigue <b id="pF"></b></small><div id="pS"></div></div><div class="pulsos">${Array.from({ length: o.comp }, (_, n) => `<i>${n + 1}</i>`).join('')}</div></aside><div class="hojaP" id="pG" tabindex="0">${U.compases(cx, true)}</div>`;
+        `<aside aria-label="Acorde que suena"><div id="pA"></div><div class="sgte"><small>Sigue <b id="pF"></b></small><div id="pS"></div></div><div class="pulsos">${Array.from({ length: o.comp }, (_, n) => `<i>${n + 1}</i>`).join('')}</div></aside><div class="hojaP" id="pG" tabindex="0">${U.compases(cx, true)}</div>`;
       vis.cel = [...el.querySelectorAll('.cel[data-q]')].reduce((m, e) => ((m[e.dataset.q] = e), m), {});
       marcaB();
     },
@@ -229,6 +237,28 @@ const Practica = (() => {
       mide();
     },
     partitura,
+    canto() {
+      const v = $('#pv'),
+        ns = cantables();
+      if (ns.length < 8)
+        return (v.innerHTML = falta(
+          U.puedeSep(c)
+            ? 'Todavía no sé qué canta la voz. Primero la separo de los instrumentos y escribo su melodía.'
+            : 'Esta canción no tiene la melodía de la voz. Sale del audio, o de una partitura que subas.',
+          U.puedeSep(c) ? '<button class="f" data-p="sacaMel">Separar la voz</button>' : '',
+        ));
+      vis.ca = Canto.prepara(ns, U.versos(c));
+      vis.cam = {};
+      vis.ms = [];
+      vis.pts = {};
+      v.innerHTML = `<canvas id="cL" aria-label="Melodía de la voz"></canvas><aside aria-label="Guía de la voz"><div id="cN" aria-live="off"></div><div class="cM" id="cM"></div><div class="cR">${registro()}</div><section class="cF"><h3>Frases</h3><ol>${vis.ca.fr
+        .map(
+          (f, i) =>
+            `<li><button data-p="frase" data-i="${i}"><span>${U.esc(f.x) || 'Sin letra'}</span><small>${nomC(f.lo)} a ${nomC(f.hi)}${Math.abs(f.salto) >= 5 ? `, salto de ${Canto.dist(f.salto)}` : ''}</small><em></em></button></li>`,
+        )
+        .join('')}</ol></section></aside>`;
+      pintaMic();
+    },
     armonia() {
       const v = $('#pv'),
         ac = acordes();
@@ -247,9 +277,19 @@ const Practica = (() => {
         });
       vis.ar = Lienzo.prepara({ pistas: ps, ac, k: tono(), o, pal: o.pal, partes: U.mapa(c), fin: U.fin(c) });
       vis.oc = new Set(F.oculta || []);
-      v.innerHTML = `<canvas id="hL" aria-label="Notas de la canción"></canvas><aside><canvas id="hM" aria-label="Mapa de acordes"></canvas><div id="hT"></div></aside><div class="hP">${Object.keys(
-        ps,
-      )
+      const V = Armonia.vueltas(vis.ar.as.map(e => ({ g: e.g, s: M.escribir(e.a) })));
+      vis.vu = V;
+      v.innerHTML = `<canvas id="hL" aria-label="Notas de la canción"></canvas><canvas id="hG" role="img" aria-label="Toda la canción: cada acorde con su color, más alto cuanta más tensión. Toca para ir ahí."></canvas><aside aria-label="Análisis del acorde"><div class="hA"><canvas id="hM" aria-label="Mapa de acordes"></canvas><div id="hT"></div></div><div id="hX"></div>${
+        V.length
+          ? `<section><h3>Vueltas que se repiten</h3><ul class="hV">${V.map(
+              (x, i) =>
+                `<li><button data-p="vuelta" data-i="${i}"><span class="hS">${vis.ar.as
+                  .slice(x.en[0], x.en[0] + x.l)
+                  .map(e => `<b style="--c:${Lienzo.col(e.a.r)}">${U.esc(nomH(e.a))}<small>${U.esc(e.g)}</small></b>`)
+                  .join('')}</span><small>${x.en.length} veces${x.fama ? `. ${x.fama}` : ''}</small></button></li>`,
+            ).join('')}</ul></section>`
+          : ''
+      }<section><h3>De qué está hecha</h3>${reparto()}</section></aside><div class="hP">${Object.keys(ps)
         .map(
           p =>
             `<button data-p="oculta" data-k="${p}" aria-pressed="${!vis.oc.has(p)}"><i class="fg ${p}"></i>${p === 'acorde' ? 'Acordes' : Arreglo.nombre(p)}</button>`,
@@ -286,14 +326,234 @@ const Practica = (() => {
     vis.ht = t;
     const act = Lienzo.dibuja(g, w, h, t, d, { nom: nomH, ocultas: vis.oc });
     Lienzo.mapa(g2, L, t, d, { nom: nomH });
+    const G = $('#hG');
+    if (G.clientHeight) {
+      const [g3, w3, h3] = talla(G);
+      Lienzo.entera(g3, w3, h3, t, d, { nom: nomH });
+    }
     const i = d.as.indexOf(act);
     if (vis.hi_ === i) return;
     vis.hi_ = i;
     const e = act || d.as[0],
-      s = d.as[d.as.indexOf(e) + 1],
-      cm = s ? Armonia.comunes(e.a, s.a) : [];
+      s = d.as[d.as.indexOf(e) + 1];
     $('#hT').innerHTML =
-      `<p class="hN"><b>${U.esc(nomH(e.a))}</b><span>${U.esc(e.g)}</span><em>${Armonia.NOM[e.f.f]}</em></p><p class="hC">${e.pc.map(r => `<i style="background:${Lienzo.col(r)}">${nn(r)}</i>`).join('')}</p><p>${U.esc(Armonia.frase(d.k, e.a, s?.a, nomH))}${s ? ` ${cm.length ? `Con ${U.esc(nomH(s.a))} comparte ${y3(cm.map(nn))}.` : `Con ${U.esc(nomH(s.a))} no comparte notas: el cambio se nota más.`}` : ''}</p>`;
+      `<p class="hN"><b>${U.esc(nomH(e.a))}</b><span>${U.esc(e.g)}</span></p><p class="hC">${e.pc.map(r => `<i style="background:${Lienzo.col(r)}">${nn(r)}</i>`).join('')}</p><p><b>${Armonia.NOM[e.f.f]}.</b> ${U.esc(Armonia.frase(d.k, e.a, s?.a, nomH))}</p>`;
+    $('#hX').innerHTML = `${
+      s
+        ? `<section><h3>Para pasar a ${U.esc(nomH(s.a))}</h3><ul class="hK">${Armonia.cambio(e.a, s.a)
+            .map(
+              x =>
+                `<li><i style="background:${Lienzo.col(x.de)}">${nn(x.de)}</i><span>${x.d ? `${x.d > 0 ? 'sube' : 'baja'} ${Canto.dist(x.d)}` : 'se queda'}</span><i style="background:${Lienzo.col(x.a)}">${nn(x.a)}</i></li>`,
+            )
+            .join('')}</ul></section>`
+        : ''
+    }<section><h3>Notas para tocar encima</h3>${encima(e, d.k)}</section>`;
+    marcaV(d.as.indexOf(e));
+  }
+  // La vuelta que suena se enciende, con su acorde actual
+  function marcaV(i) {
+    el.querySelectorAll('.hV li').forEach((li, k) => {
+      const x = vis.vu[k],
+        j = x.en.find(a => i >= a && i < a + x.l);
+      li.classList.toggle('ya', j != null);
+      li.querySelectorAll('.hS b').forEach((b, q) => b.classList.toggle('ya', j != null && q === i - j));
+    });
+  }
+  function reparto() {
+    const t0 = { r: 0, m: 0, t: 0, c: 0 };
+    for (const e of vis.ar.as) t0[e.f.f] += e.z - e.t;
+    const s = Object.values(t0).reduce((a, x) => a + x, 0) || 1,
+      l = Object.entries(t0).filter(x => x[1] / s > 0.005);
+    return `<div class="hB" aria-hidden="true">${l.map(([k, x]) => `<i class="${k}" style="flex:${x}"></i>`).join('')}</div><p class="hQ">${l.map(([k, x]) => `<span><i class="${k}"></i>${Armonia.NOM[k]} ${Math.round((100 * x) / s)} %</span>`).join('')}</p>`;
+  }
+  // El mástil del instrumento, o un teclado, con las notas que van bien sobre este acorde
+  function encima(e, k) {
+    const es = Armonia.escala(k),
+      fu = e.pc.filter(r => !es.e.includes(r)),
+      cl = r => (e.pc.includes(r) ? 'a' : es.p.includes(r) && !fu.some(x => [1, 11].includes(M.mod(x - r))) ? 'p' : ''),
+      pie = `<p>De color, las del acorde. Con borde, la pentatónica de ${U.nt(k)}.${fu.length ? ` Con ${U.esc(nomH(e.a))} entra ${y3(fu.map(nn))}, que no es del tono.` : ''}</p>`,
+      mi = I().mi;
+    if (mi) {
+      // en el charango el tercer par suena en dos octavas; basta su nota
+      const T = 12,
+        w = 26,
+        h = 19,
+        n = mi.length,
+        cu = [...mi].reverse();
+      let o = '';
+      for (let f = 1; f <= T; f++) o += `<line x1="${22 + f * w}" x2="${22 + f * w}" y1="8" y2="${8 + (n - 1) * h}"/>`;
+      o += `<line class="ce" x1="22" x2="22" y1="7" y2="${9 + (n - 1) * h}"/>`;
+      cu.forEach((_, s) => (o += `<line x1="22" x2="${22 + T * w}" y1="${8 + s * h}" y2="${8 + s * h}"/>`));
+      for (const f of [3, 5, 7, 9, 12]) o += `<text class="tr" x="${22 + (f - 0.5) * w}" y="${8 + (n - 1) * h + 21}">${f}</text>`;
+      cu.forEach((m, s) => {
+        for (let f = 0; f <= T; f++) {
+          const r = M.mod(m + f + cp),
+            q = cl(r);
+          if (!q) continue;
+          const x = f ? 22 + (f - 0.5) * w : 9,
+            y = 8 + s * h;
+          o += `<circle class="${q}" cx="${x}" cy="${y}" r="${q === 'a' ? 8.6 : 6}" ${q === 'a' ? `style="fill:${Lienzo.col(r)}"` : ''}/>${q === 'a' ? `<text x="${x}" y="${y + 3.6}">${nn(r)}</text>` : ''}`;
+        }
+      });
+      return `<svg class="hE" viewBox="-2 -3 ${26 + T * w} ${(n - 1) * h + 35}" role="img" aria-label="Mástil con las notas que van bien">${o}</svg>${pie}`;
+    }
+    let o = '';
+    const bl = [0, 2, 4, 5, 7, 9, 11],
+      w = 24;
+    for (const ng of [false, true])
+      for (let m = 0; m < 24; m++) {
+        if (negra(m) !== ng) continue;
+        const i = Math.floor(m / 12) * 7 + bl.filter(x => x < m % 12).length,
+          x = ng ? i * w - 7.5 : i * w,
+          q = cl(m % 12);
+        o += `<rect class="${ng ? 'ng' : 'bl'}" x="${x}" y="0" width="${ng ? 15 : w - 1}" height="${ng ? 54 : 88}" rx="3"/>${q ? `<circle class="${q}" cx="${x + (ng ? 7.5 : (w - 1) / 2)}" cy="${ng ? 42 : 74}" r="${q === 'a' ? 8.6 : 6}" ${q === 'a' ? `style="fill:${Lienzo.col(m)}"` : ''}/>${q === 'a' ? `<text x="${x + (ng ? 7.5 : (w - 1) / 2)}" y="${(ng ? 42 : 74) + 3.6}">${nn(m % 12)}</text>` : ''}` : ''}`;
+      }
+    return `<svg class="hE" viewBox="0 0 ${14 * w} 89" role="img" aria-label="Teclado con las notas que van bien">${o}</svg>${pie}`;
+  }
+
+  // ---- guía para cantar
+  const nomC = m => M.nom(m, M.usaBem(tono()), U.P.lat) + (Math.floor(m / 12) - 1);
+  // Dónde cae la canción en el registro de quien canta
+  function registro() {
+    const d = vis.ca,
+      oc = vis.oc8 || 0, // si ya se le oyó cantar en otra octava, el registro se compara en esa
+      r = U.rango()?.map(x => x + oc),
+      a = 36,
+      z = 84,
+      X = m => (100 * (Math.max(a, Math.min(z, m)) - a)) / (z - a),
+      q = Canto.acomoda(d, r),
+      // a veces basta cambiar de octava, sin tocar el tono
+      o2 =
+        r &&
+        q !== 0 &&
+        [-12, 12].find(
+          x =>
+            Canto.acomoda(
+              d,
+              r.map(y => y - x),
+            ) === 0,
+        ),
+      tx = !r
+        ? 'Mide tu voz en la sección Voz y te digo si te queda cómoda.'
+        : q === 0
+          ? oc
+            ? `Una octava ${oc > 0 ? 'abajo' : 'arriba'}, como la cantas, entra completa en tu registro.`
+            : 'Entra completa en tu registro.'
+          : o2
+            ? `Una octava ${o2 < 0 ? 'abajo' : 'arriba'} entra completa en tu registro.${q ? ' También puedes cambiar el tono.' : ''}`
+            : q == null
+              ? 'Es más amplia que tu registro: reparte partes o cambia de octava en los extremos.'
+              : `${q < 0 ? 'Sube' : 'Baja'} ${Math.abs(q)} ${Math.abs(q) === 1 ? 'semitono' : 'semitonos'} más allá de tu registro.`;
+    return `<h3>Va de ${nomC(d.lo)} a ${nomC(d.hi)}</h3><div class="rgB" aria-hidden="true">${r ? `<i class="tu" style="left:${X(r[0])}%;width:${X(r[1]) - X(r[0])}%"></i>` : ''}<i class="ca" style="left:${X(d.lo)}%;width:${Math.max(2, X(d.hi) - X(d.lo))}%"></i></div><p>${tx}</p>${q && Math.abs(q) < 6 ? `<button data-p="tono" data-d="${dx + q}">Cantarla en ${U.nt(M.moverTono(tono(), q))}</button>` : dx ? `<button data-p="tono" data-d="0">Volver a ${U.nt(U.tonoGrupo(c))}</button>` : ''}`;
+  }
+  function pintaMic() {
+    const e = $('#cM');
+    if (!e) return;
+    e.innerHTML = voz
+      ? `<button data-p="vozM" aria-pressed="true">${U.ic('mic')}<span>Te escucho</span></button><p>Usa audífonos. Si la canción sale por el parlante, el micrófono la confunde con tu voz.${vis.oc8 ? ` Cantas una octava ${vis.oc8 > 0 ? 'más abajo' : 'más arriba'}: también vale.` : ''}</p>`
+      : `<button class="f" data-p="vozM" aria-pressed="false">${U.ic('mic')}<span>Escuchar mi voz</span></button><p>Verás tu voz sobre la melodía y si te falta subir o bajar.</p>`;
+  }
+  function muestraC() {
+    const cv = $('#cL'),
+      d = vis.ca;
+    if (!cv || !d) return;
+    const [g, w, h] = talla(cv),
+      oc = vis.oc8 || 0,
+      r = U.rango(),
+      R = Canto.dibuja(g, w, h, t, d, {
+        nom: m => M.nom(m, M.usaBem(tono()), U.P.lat),
+        ms: oc ? vis.ms.map(x => (x.m == null ? x : { t: x.t, m: x.m + oc })) : vis.ms,
+        // si canta en otra octava, su registro se compara en esa
+        rango: r && [r[0] + oc, r[1] + oc],
+        mic: !!voz,
+        cam: vis.cam,
+      }),
+      a = R.a,
+      k = a ? `${a.i}|${a.suena}` : 'fin';
+    if (vis.ck === k) return;
+    vis.ck = k;
+    if (!a) return ($('#cN').innerHTML = '<p class="cG"><b>Fin</b></p>');
+    const f = d.fr[a.n.f],
+      sg = d.fr[a.n.f + 1],
+      esp = !a.suena && a.i === f.a,
+      ang = Math.max(-70, Math.min(70, -a.d * 9)),
+      fl = (g, cl) =>
+        `<svg class="cA ${cl}" viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(${g} 24 24)"><path d="M6 24h32M27 12l12 12-12 12"/></g></svg>`;
+    $('#cN').innerHTML = `<p class="cG"><b>${nomC(a.n.m)}</b>${a.n.s ? `<span>${U.esc(a.n.s)}</span>` : ''}</p><p class="cD">${
+      esp
+        ? `${fl(0, '')}<span><b>${f.aire && f.aire[1] - f.aire[0] > 0.35 ? 'Toma aire' : 'Prepárate'}</b>Empiezas en ${nomC(a.n.m)}</span>`
+        : a.s
+          ? `${fl(ang, a.d > 0 ? 'su' : 'ba')}<span><b>${a.d > 0 ? 'Sube' : 'Baja'} a ${nomC(a.s.m)}</b>${Canto.dist(a.d)}</span>`
+          : `${fl(0, '')}<span><b>Mantén</b>${sg ? `Luego empiezas en ${nomC(d.n[sg.a].m)}` : 'Es la última nota'}</span>`
+    }</p>`;
+    if (vis.cf !== a.n.f) {
+      califica(vis.cf);
+      vis.cf = a.n.f;
+      const l = el.querySelectorAll('.cF li');
+      l.forEach((x, i) => x.classList.toggle('ya', i === a.n.f));
+      const li = l[a.n.f],
+        o = $('.cF ol');
+      if (li && Date.now() - (vis.mo || 0) > 4000)
+        o.scrollTo({ top: li.offsetTop - o.offsetTop - o.clientHeight * 0.3, behavior: suave() });
+      vis.salta = 0;
+    }
+  }
+  // Nota de la frase que acaba de pasar, si se oyó lo suficiente
+  function califica(i) {
+    const f = vis.ca?.fr[i];
+    if (!f || !voz) return;
+    const o = vis.oc8 || 0,
+      p = Voz.puntua(
+        vis.ca.n.slice(f.a, f.z + 1),
+        vis.ms.filter(x => x.t > f.t0 - 0.1 && x.t < f.t1 + 0.1).map(x => ({ t: x.t, m: x.m == null ? null : x.m + o })),
+      ),
+      e = el.querySelectorAll('.cF li')[i]?.querySelector('em');
+    if (!e || p.n < 6) return;
+    e.textContent = `${Math.round(100 * p.p)} %${p.p < 0.85 && Math.abs(p.c) >= 15 ? (p.c < 0 ? ', baja' : ', alta') : ''}`;
+    e.className = p.p >= 0.8 ? 'bn' : p.p >= 0.5 ? 'rg' : 'ml';
+  }
+  function oyeC() {
+    if (!voz || !anda || !vis.ca) return;
+    voz.an.getFloatTimeDomainData(voz.buf);
+    const m = A.altura(voz.buf, voz.sr),
+      // lo que se oye ahora se cantó un instante antes
+      x = t - 0.07 * F.vel;
+    vis.ms.push({ t: x, m: m != null && m > 30 && m < 96 ? m : null });
+    if (vis.ms.length > 4000) vis.ms.splice(0, 1000);
+    if (vis.ms.length % 20 === 0) {
+      const o = Canto.octava(vis.ca, vis.ms);
+      if (o != null && o !== (vis.oc8 || 0)) {
+        vis.oc8 = o;
+        pintaMic();
+        $('.cR').innerHTML = registro();
+      }
+    }
+  }
+  async function vozM() {
+    if (voz) {
+      callaVoz();
+      return pintaMic();
+    }
+    try {
+      const st = await A.mic(),
+        x = A.cx(),
+        an = x.createAnalyser();
+      an.fftSize = 4096;
+      x.createMediaStreamSource(st).connect(an);
+      if (el.hidden || F.tab !== 'canto') return st.getTracks().forEach(q => q.stop());
+      callaVoz();
+      voz = { st, an, buf: new Float32Array(an.fftSize), sr: x.sampleRate, iv: setInterval(oyeC, 45) };
+      vis.ms = [];
+      pintaMic();
+    } catch {
+      U.aviso('El micrófono no está disponible. Revisa el permiso del navegador o de la app.', 7000);
+    }
+  }
+  function callaVoz() {
+    if (!voz) return;
+    clearInterval(voz.iv);
+    voz.st.getTracks().forEach(x => x.stop());
+    voz = null;
   }
 
   // ---- reloj: la canción manda si está sonando; si no, un pulso propio
@@ -360,6 +620,8 @@ const Practica = (() => {
     prog = -1;
     vis.b = null;
     vis.salta = 1;
+    // al volver atrás se borra la voz de esa parte, para cantarla de nuevo
+    if (vis.ms) vis.ms = vis.ms.filter(m => m.t < t);
   }
   const bot = () => {
     const b = $('[data-p=anda]');
@@ -379,6 +641,7 @@ const Practica = (() => {
     if (F.tab === 'acordes') muestraA();
     else if (F.tab === 'melodia') vis.cv?.isConnected && dibuja();
     else if (F.tab === 'armonia') muestraH();
+    else if (F.tab === 'canto') muestraC();
     else muestraP();
   }
 
@@ -714,7 +977,7 @@ const Practica = (() => {
       ],
       act = vis.hoja === 'mel' ? vis.parte : vis.hoja,
       n = Arreglo.nombre(vis.parte);
-    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${/mel|guia|banda/.test(vis.hoja) ? nivel() : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}<span><span class="lg">Descargar </span>PDF</span></button><button data-p="baja" aria-label="Descargar MusicXML"><span><span class="lg">Music</span>XML</span></button>${U.puede(c) ? `<button data-p="sube" title="Subir otra partitura">${U.ic('upload')}<span class="lg">Subir otra</span></button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap"><p>Dibujando la partitura…</p></div>`;
+    v.innerHTML = `<div class="tiraM">${ops.length > 1 ? `<label class="mini"><span>Leer</span><select id="pHoja" aria-label="Qué leer">${ops.map(([i, x]) => `<option value="${i}" ${i === act ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}${/mel|guia|banda/.test(vis.hoja) ? nivel() : ''}${bi('minus', 'Más chica', 'data-p="zoom" data-z="-.12"')}${bi('plus', 'Más grande', 'data-p="zoom" data-z=".12"')}<button data-p="pdf">${U.ic('download')}<span><span class="lg">Descargar </span>PDF</span></button><button data-p="baja" aria-label="XML, descargar MusicXML"><span><span class="lg">Music</span>XML</span></button>${U.puede(c) ? `<button data-p="sube" title="Subir otra partitura">${U.ic('upload')}<span class="lg">Subir otra</span></button>` : ''}${U.puedeSep(c) ? '<button data-p="sacaMel">Sacar las notas de cada instrumento</button>' : ''}<span>${vis.hoja === 'mel' ? `${n}, para ${I().n.toLowerCase()}. ` : ''}${tr ? `Escrita en ${U.nt(kk)}. ` : ''}Toca un compás para ir ahí.</span></div><div class="pap" id="pap" tabindex="0" role="region" aria-label="Partitura"><p>Dibujando la partitura…</p></div>`;
     if (vis.hoja === 'mel') sugiere();
     let hora;
     if (vis.hoja === 'par') {
@@ -1016,6 +1279,7 @@ const Practica = (() => {
     cancelAnimationFrame(raf);
     U.parar();
     if (dx) U.gira(c, 0);
+    callaVoz();
     mic?.st.getTracks().forEach(x => x.stop());
     mic = null;
     if (midi) for (const i of midi.inputs.values()) i.onmidimessage = null;
@@ -1042,6 +1306,12 @@ const Practica = (() => {
     },
     atras: () => ir(t - 5),
     tab: b => {
+      callaVoz();
+      if (b.dataset.k === 'canto' && mic) {
+        mic.st.getTracks().forEach(x => x.stop());
+        mic = null;
+        espera = !!midi;
+      }
       F.tab = b.dataset.k;
       vis = {};
       pinta();
@@ -1080,6 +1350,14 @@ const Practica = (() => {
       marcaB();
     },
     mic: ponMic,
+    vozM,
+    frase: b => ir(vis.ca.fr[b.dataset.i].t0 - 0.6),
+    vuelta: b => {
+      // salta a la siguiente vez que aparece
+      const x = vis.vu[b.dataset.i],
+        d = vis.ar.as;
+      ir(d[x.en.find(i => d[i].t > t + 0.1) ?? x.en[0]].t);
+    },
     midi: ponMidi,
     tono: b => {
       dx = +b.dataset.d;
@@ -1221,6 +1499,14 @@ const Practica = (() => {
         a = Lienzo.toque(r.width, e.clientX - r.left, e.clientY - r.top);
       if (a) A.acorde(a);
     }
+    if (e.target.id === 'hG') {
+      const r = e.target.getBoundingClientRect();
+      ir(((e.clientX - r.left) / r.width) * U.fin(c));
+    }
+    if (e.target.id === 'cL') {
+      arr = { x: e.clientX, t, m: 0, w: e.target.clientWidth, s: Canto.seg };
+      e.target.setPointerCapture(e.pointerId);
+    }
     if (e.target.id === 'hL') {
       arr = { x: e.clientX, t, m: 0, w: e.target.clientWidth };
       e.target.setPointerCapture(e.pointerId);
@@ -1230,7 +1516,7 @@ const Practica = (() => {
     if (!arr) return;
     const d = e.clientX - arr.x;
     arr.m = Math.max(arr.m, Math.abs(d));
-    if (arr.m > 8) ir(Math.max(0, Math.min(U.fin(c) - 0.1, arr.t - (d / arr.w) * Lienzo.seg(arr.w))));
+    if (arr.m > 8) ir(Math.max(0, Math.min(U.fin(c) - 0.1, arr.t - (d / arr.w) * (arr.s || Lienzo.seg)(arr.w))));
   });
   el.addEventListener('pointerup', () => {
     if (arr && arr.m <= 8) Z.anda();
@@ -1248,6 +1534,8 @@ const Practica = (() => {
       nota(q.m);
     } else Z.anda();
   });
+  for (const ev of ['wheel', 'touchmove'])
+    el.addEventListener(ev, e => e.target.closest?.('.cF') && (vis.mo = Date.now()), { passive: true });
   let rt;
   addEventListener('resize', () => {
     clearTimeout(rt);
@@ -1262,5 +1550,5 @@ const Practica = (() => {
     }
     if (/^Arrow(Left|Right)$/.test(e.code) && !/INPUT|SELECT/.test(e.target.tagName)) ir(t + (e.code === 'ArrowLeft' ? -5 : 5));
   });
-  return { une, abrir, cerrar, clic, _e: () => ({ k, ok, t, anda, espera, pasos, N, pas: vis.pas, F, dx }) };
+  return { une, abrir, cerrar, clic, _e: () => ({ k, ok, t, anda, espera, pasos, N, pas: vis.pas, F, dx, vis, voz }) };
 })();
